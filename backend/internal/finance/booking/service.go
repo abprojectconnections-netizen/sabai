@@ -122,6 +122,15 @@ func (s *Service) Create(ctx context.Context, in Input) (Result, error) {
 		if !pid.Valid {
 			return Result{}, ValidationError{"item has no approved partner"}
 		}
+		// Same rule as the public catalogue: a partner that is not APPROVED (pending, suspended...) cannot sell, even to a
+		// client that already knows the item id. Plain read (no lock): locking the partner row would serialise every
+		// booking of that partner.
+		var pstatus string
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM partners WHERE id = ?", pid.String).Scan(&pstatus); err == sql.ErrNoRows || (err == nil && pstatus != "APPROVED") {
+			return Result{}, ValidationError{"item has no approved partner"}
+		} else if err != nil {
+			return Result{}, err
+		}
 		if partner.Valid && partner.String != pid.String {
 			return Result{}, ValidationError{"one booking can only contain items from one partner"}
 		}

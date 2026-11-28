@@ -4,6 +4,7 @@
 #   scripts/local.sh up        start MySQL (Docker) and apply migrations
 #   scripts/local.sh seed      load the demo catalogue (idempotent)
 #   scripts/local.sh api       run the API in the foreground using config/env/local.env (or the .example)
+#   scripts/local.sh worker    run the scheduled jobs (hold expiry, every minute) in the foreground
 #   scripts/local.sh smoke     end-to-end smoke test against the running API
 #   scripts/local.sh test      go vet + unit tests (integration tests: see backend/docs/run-local.md)
 #   scripts/local.sh backup    dump the local database to backups/
@@ -33,6 +34,7 @@ case "${1:-}" in
     ;;
   seed) (cd backend && go run ./cmd/seed -yes) ;;
   api)  (cd backend && go run ./cmd/api) ;;
+  worker) (cd backend && go run ./cmd/worker) ;;
   smoke) API="http://localhost:${APP_PORT:-8088}/api/v1" bash backend/scripts/e2e-smoke.sh ;;
   test) (cd backend && go vet ./... && go test -race ./...) ;;
   status) bash database/migrate.sh status ;;
@@ -44,5 +46,5 @@ case "${1:-}" in
     MYSQL_USER=root MYSQL_PASSWORD=root MYSQL_DATABASE="$target" CONFIRM_DESTRUCTIVE=yes bash database/restore.sh "$f"
     ;;
   down) docker compose down ;;
-  *) sed -n '2,14p' "$0"; exit 2 ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

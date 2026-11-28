@@ -24,9 +24,10 @@
 - [x] Portal operational queue API: bookings, payments, partners, tickets, and disputes.
 - [x] Audit trail records actor, action, affected entity, before/after state, IP, request ID, and timestamp.
 - [ ] Bind authenticated Flutter session state to PortalRepository and replace dashboard fixture cards per role.
-- [ ] Bind authenticated Flutter session state to PortalRepository and replace dashboard fixture cards per role.
 - [ ] OAuth adapters: Google, Facebook, and LINE.
-- [ ] Booking engine and availability locking.
+- [x] Booking engine and availability locking: row lock + DB CHECK against overselling, 15-minute holds, worker releases expired holds (also in Docker Compose), late payments flagged for staff, only APPROVED partners can sell.
+- [x] Public per-date availability API: `GET /catalog/items/{id}/availability`.
+- [ ] Flutter and web: date and quantity picker on the availability API (both still book the next available date, 1 unit).
 - [ ] Payment adapters: Stripe and PromptPay with verified webhooks.
 - [ ] Wallet, coin, rewards, affiliate, commissions, and promotions.
 - [ ] Chat, notifications, document storage, maps, live tracking, and AI adapters.

@@ -63,6 +63,18 @@ services:
         condition: service_started
       minio:
         condition: service_started
+  # Scheduled jobs (today: release inventory held by bookings whose payment window expired, every minute).
+  # Without it, unpaid bookings keep their units sold and the catalogue slowly shows false "sold out" days.
+  worker:
+    build: ./backend
+    entrypoint: ["/travel-worker"]
+    command: ["-interval", "1m"]
+    environment:
+      MYSQL_DSN: travel:travel@tcp(mysql:3306)/travel_super_app?parseTime=true
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 volumes:
   mysql_data:
   minio_data:

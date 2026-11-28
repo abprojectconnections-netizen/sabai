@@ -33,6 +33,15 @@ go run ./cmd/api
 `FINANCIAL_TRANSACTIONS_ENABLED=true` is what allows bookings and payments; it is `false` by default. The payment simulator
 (`POST /dev/payments/simulate`) exists only with the mock provider and `APP_ENV` other than `prod`.
 
+In a second terminal, run the scheduled jobs (`MYSQL_DSN` as above):
+
+```bash
+go run ./cmd/worker            # every minute; add -once to run a single pass
+```
+
+A booking holds its units for 15 minutes. Without the worker, unpaid bookings never give them back and dates look sold
+out. With `docker compose up` the `worker` service does this for you.
+
 ## 4. Web (beta mode)
 
 ```bash
@@ -59,7 +68,7 @@ Registers a user, books a tour 5 days out, pays through the simulator and reques
 
 ## Shortcut (scripts/local.sh)
 
-`scripts/local.sh up | seed | api | smoke | test | backup | restore <file> | status | down` wraps the steps above using
+`scripts/local.sh up | seed | api | worker | smoke | test | backup | restore <file> | status | down` wraps the steps above using
 `config/env/local.env` (or `local.env.example` when you have no private copy). `make local-up`, `local-seed`, `local-api`
 work the same. It refuses to run with `APP_ENV=prod|production`. Environment templates for local/test/staging/production and
 their rules are in `config/env/README.md`.
