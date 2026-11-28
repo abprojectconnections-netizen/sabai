@@ -65,6 +65,38 @@ class MockRepository implements AppRepository {
   @override
   Future<List<Listing>> listings() async => _catalog;
 
+  /// Simulated stock per "itemId|date": 7 days from the item's next available date, 5 units a day, and the third
+  /// day sold out so the calendar shows a full day. A booking takes units at creation (like the server's hold).
+  final Map<String, int> _stock = {};
+  static const _demoDays = 7;
+  static const _demoUnitsPerDay = 5;
+
+  List<String> _demoDates(Listing l) {
+    if (!l.isAvailable) return const [];
+    final start = DateTime.parse(l.serviceDate);
+    return [for (var i = 0; i < _demoDays; i++) start.add(Duration(days: i)).toIso8601String().substring(0, 10)];
+  }
+
+  int _remaining(Listing l, String date) {
+    final dates = _demoDates(l);
+    final i = dates.indexOf(date);
+    if (i < 0) return -1; // not on sale that day
+    return _stock.putIfAbsent('${l.id}|$date', () => i == 2 ? 0 : _demoUnitsPerDay);
+  }
+
+  @override
+  Future<List<AvailabilityDay>> availability(String itemId, {String from = '', String to = ''}) async {
+    final l = _catalog.firstWhere(
+      (x) => x.id == itemId,
+      orElse: () => throw const ApiError(code: 'NOT_FOUND', message: 'item not found or not bookable', status: 404),
+    );
+    return [
+      for (final d in _demoDates(l))
+        if ((from.isEmpty || d.compareTo(from) >= 0) && (to.isEmpty || d.compareTo(to) <= 0))
+          AvailabilityDay(date: d, remaining: _remaining(l, d), price: l.price),
+    ];
+  }
+
   @override
   Future<Session> login(
       {required String email, required String password}) async {
@@ -136,6 +168,15 @@ class MockRepository implements AppRepository {
       (l) => l.id == inventoryItemId,
       orElse: () => throw const ApiError(code: 'NOT_FOUND', message: 'item'),
     );
+    if (quantity < 1 || quantity > AvailabilityDay.maxPerBooking) {
+      throw const ApiError(code: 'VALIDATION_ERROR', message: 'quantity must be 1-20', status: 400);
+    }
+    // Same rule as the server: never sell more than is left for that day.
+    final left = _remaining(item, serviceDate);
+    if (left < quantity) {
+      throw const ApiError(code: 'CONFLICT', message: 'not enough availability', status: 409);
+    }
+    _stock['${item.id}|$serviceDate'] = left - quantity;
     _seq += 1;
     final code = 'MOCK-${_seq.toString().padLeft(4, '0')}';
     if (simulateFailure) {

@@ -151,6 +151,19 @@ class HttpRepository implements AppRepository {
   }
 
   @override
+  Future<List<AvailabilityDay>> availability(String itemId, {String from = '', String to = ''}) async {
+    final q = <String, String>{if (from.isNotEmpty) 'from': from, if (to.isNotEmpty) 'to': to};
+    final path = '/catalog/items/${Uri.encodeComponent(itemId)}/availability'
+        '${q.isEmpty ? '' : '?${Uri(queryParameters: q).query}'}';
+    final data = await _request(path);
+    final days = data is Map<String, dynamic> ? data['days'] : null;
+    if (days is! List) {
+      throw const ApiError(code: 'BAD_RESPONSE', message: 'availability payload is invalid');
+    }
+    return days.whereType<Map<String, dynamic>>().map(AvailabilityDay.fromJson).toList();
+  }
+
+  @override
   Future<Session> login({required String email, required String password}) async =>
       _toSession(await _request('/auth/login', method: 'POST', body: {'email': email, 'password': password}));
 

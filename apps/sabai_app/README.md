@@ -104,3 +104,9 @@ Console → **ฟีเจอร์ที่ปิดเปิดได้** app
 - **Staff** (`support.manage`): Staff queues → **ตั๋วช่วยเหลือ**. Active tickets first (oldest first), closed ones last; open one to read the description, reply, and change the status with the buttons the server allows. The first reply moves an open ticket to in-progress and assigns it to the replier. Closing asks for confirmation because the customer cannot answer afterwards.
 - Offline mock: tickets live in the mock repository, so a request opened as `user@…` appears in the queue for `staff@…` after signing in again.
 - Not included: linking a request to a booking from the app (the API supports it), notifying the customer when staff reply, and assigning a ticket to a specific colleague.
+
+## Update: date and quantity picker
+- The item screen loads `GET /catalog/items/{id}/availability` and shows the next 30 days as chips with the units left; sold-out days are shown and cannot be picked. The first day with stock is preselected.
+- Quantity goes from 1 up to the units left that day, and never above 20 (the server's limit per booking line). The unit price for the chosen day is shown for information only: the payable total still comes from the server after the booking is created.
+- The remaining count is a snapshot. If the day sells out between picking and paying, the booking answers 409 and the app says so ("ที่ว่างของวันที่เลือกไม่พอแล้ว…"). Coming back to the item screen reloads the calendar.
+- The mock repository simulates stock: 7 days from each item's next date, 5 units a day, the third day full, and units are taken when a booking is created.
