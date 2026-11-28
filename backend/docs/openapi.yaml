@@ -614,6 +614,24 @@ paths:
       responses:
         '200': { description: "Array of {id (inventory item id, used in POST /bookings), title, category, partner_id, partner_name, from_price, currency, next_available_date}" }
         '400': { $ref: '#/components/responses/ValidationError' }
+  /catalog/items/{id}/availability:
+    get:
+      summary: Remaining units and price per service date for one bookable item (calendar view)
+      description: >-
+        Public and read-only. Units held by unpaid bookings are already subtracted, so `remaining` is what POST /bookings
+        can still take at this moment; it is a snapshot and the booking request stays authoritative (409 if it sold out).
+        Sold-out days are included with remaining 0 and available false. Past dates are never returned: `from` is clipped
+        to today (UTC). Days without an availability row are omitted (not on sale). 404 when the item does not exist, is
+        not ACTIVE, or its partner is not APPROVED.
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: "First date (default and minimum: today)" }
+        - { name: to, in: query, schema: { type: string, format: date }, description: "Last date, inclusive (default: from + 29 days). The range covers at most 62 days." }
+      responses:
+        '200': { description: "Object {item_id, title, category, from, to, days: [{date, remaining, available, price (decimal string), currency}]}, days in date order" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { description: Item not found or not bookable }
   /bookings:
     get:
       summary: The caller's own bookings, newest first

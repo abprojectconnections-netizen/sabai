@@ -14,6 +14,7 @@ import (
 // Reads work even when financial transactions are disabled: they move no money.
 func RegisterReads(public, secured *gin.RouterGroup, d Deps) {
 	public.GET("/catalog/items", catalogList(d.DB))
+	public.GET("/catalog/items/:id/availability", itemAvailability(d.DB, time.Now))
 	user := auth.RequirePermission("booking.create")
 	secured.GET("/bookings", user, myBookings(d.DB))
 	secured.GET("/bookings/:id", user, myBooking(d.DB))
