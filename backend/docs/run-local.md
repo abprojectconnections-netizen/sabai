@@ -93,3 +93,10 @@ Rules enforced in code (`safety.Check`, `payment.NewStripeFromEnv`):
 - `CARD` intents are created but not confirmed: card details must be collected by Stripe's client SDK, which the apps do not
   have yet, so in practice the sandbox is PromptPay.
 
+Checked against Stripe's docs (2026-11-29): PromptPay needs the payer's e-mail at confirmation, amounts are in satang
+(THB minimum 10.00), success is `payment_intent.succeeded`, and the QR string is `next_action.promptpay_display_qr_code.data`.
+
+**Known limitation, must be fixed before any live use:** Stripe refunds PromptPay payments **asynchronously** (the customer may
+be e-mailed for a bank account; the outcome arrives as `refund.updated` / `refund.failed`). This system still records a refund
+as `COMPLETED` as soon as Stripe accepts it (`pending`). In test mode refunds succeed, so the sandbox is unaffected.
+
