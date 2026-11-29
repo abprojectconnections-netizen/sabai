@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"github.com/travel-super-app/backend/internal/finance/txopt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,6 +33,14 @@ type Service struct {
 	provider Provider
 	cfg      safety.Config
 	now      func() time.Time
+	// Refunds settles REFUND_* webhook events (the refund service; set at wiring time because refund imports payment).
+	// Without it those events are recorded as unknown.
+	Refunds RefundEventHandler
+}
+
+// RefundEventHandler applies a verified REFUND_* event inside the webhook's transaction.
+type RefundEventHandler interface {
+	ApplyRefundEvent(ctx context.Context, tx *sql.Tx, provider string, ev Event) (WebhookResult, error)
 }
 
 // SignatureHeader is the header the configured provider signs its webhooks in.
@@ -176,7 +185,15 @@ func (s *Service) HandleWebhook(ctx context.Context, signature string, body []by
 		}
 		return Failed, err
 	}
-	res, err := s.apply(ctx, tx, ev)
+	var res WebhookResult
+	if strings.HasPrefix(ev.Type, "REFUND_") {
+		res = RejectedUnknown
+		if s.Refunds != nil {
+			res, err = s.Refunds.ApplyRefundEvent(ctx, tx, s.provider.Code(), ev)
+		}
+	} else {
+		res, err = s.apply(ctx, tx, ev)
+	}
 	if err != nil {
 		return Failed, err
 	}

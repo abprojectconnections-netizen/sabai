@@ -16,8 +16,9 @@ import (
 // the service compares it with what the database says was charged.
 type Event struct {
 	ID               string
-	Type             string // CHARGE_SUCCEEDED | CHARGE_FAILED | REFUND_COMPLETED
+	Type             string // CHARGE_SUCCEEDED | CHARGE_FAILED | REFUND_SUCCEEDED | REFUND_FAILED | REFUND_PENDING
 	PaymentReference string
+	RefundReference  string // REFUND_*: the PSP's refund id (refund_transactions.psp_reference)
 	Amount           money.Amount
 	Currency         string
 	Timestamp        time.Time
@@ -51,12 +52,19 @@ type Provider interface {
 	CreateCharge(ctx context.Context, r ChargeRequest) (ChargeResponse, error)
 	// VerifyAndParse checks the signature over the raw body and parses it; it must not accept unsigned input.
 	VerifyAndParse(signature string, body []byte) (Event, error)
-	// Refund returns the provider's refund reference.
-	Refund(ctx context.Context, r RefundRequest) (string, error)
+	// Refund asks the PSP to refund. Pending=true means the PSP accepted it but settles later and reports the outcome
+	// by webhook (REFUND_SUCCEEDED / REFUND_FAILED); until then nothing may be booked as refunded.
+	Refund(ctx context.Context, r RefundRequest) (RefundResult, error)
 	// Payout sends money to a partner bank account. Same idempotency rule.
 	Payout(ctx context.Context, reference string, amount money.Amount, key string) (string, error)
 	// SignatureHeader names the HTTP header carrying the webhook signature.
 	SignatureHeader() string
+}
+
+// RefundResult is the PSP's answer to a refund request.
+type RefundResult struct {
+	Reference string
+	Pending   bool
 }
 
 // QRRetriever is implemented by providers that can return the QR of an existing charge again (idempotent replays).
@@ -106,8 +114,9 @@ func (m Mock) VerifyAndParse(signature string, body []byte) (Event, error) {
 	return Event{ID: b.EventID, Type: b.Type, PaymentReference: b.Reference, Amount: amt, Currency: b.Currency, Timestamp: time.Unix(b.Timestamp, 0).UTC()}, nil
 }
 
-func (Mock) Refund(_ context.Context, r RefundRequest) (string, error) {
-	return "mock_refund_" + r.Key, nil
+// Refund: the mock settles at once (never pending).
+func (Mock) Refund(_ context.Context, r RefundRequest) (RefundResult, error) {
+	return RefundResult{Reference: "mock_refund_" + r.Key}, nil
 }
 
 func (Mock) Payout(_ context.Context, _ string, _ money.Amount, key string) (string, error) {

@@ -33,7 +33,10 @@ func RegisterRefunds(secured *gin.RouterGroup, d Deps) {
 		r, err := rs.Create(c.Request.Context(), p.UserID, b.BookingID, b.Reason, b.Method, c.GetHeader("Idempotency-Key"), c.GetString("request_id"))
 		if err == nil && r.Status == "APPROVED" && b.Method == "ORIGINAL_METHOD" {
 			if xerr := rs.Execute(c.Request.Context(), r.ID); xerr == nil {
-				r.Status = "COMPLETED"
+				// COMPLETED, or PROCESSING when the PSP settles the refund later: never claim more than is true
+				if st, serr := rs.StatusOf(c.Request.Context(), r.ID); serr == nil {
+					r.Status = st
+				}
 			}
 		}
 		refundErr(c, err, func() {
@@ -92,7 +95,9 @@ func RegisterStaff(portal *gin.RouterGroup, d Deps) {
 			status, err := rs.Decide(c.Request.Context(), refund.Approver{UserID: p.UserID, Roles: p.Roles}, c.Param("id"), approve, b.Reason, c.GetString("request_id"))
 			if err == nil && status == "APPROVED" {
 				if xerr := rs.Execute(c.Request.Context(), c.Param("id")); xerr == nil {
-					status = "COMPLETED"
+					if st, serr := rs.StatusOf(c.Request.Context(), c.Param("id")); serr == nil {
+						status = st
+					}
 				}
 			}
 			refundErr(c, err, func() { apiresponse.OK(c, gin.H{"id": c.Param("id"), "status": status}) })
@@ -101,6 +106,19 @@ func RegisterStaff(portal *gin.RouterGroup, d Deps) {
 	perm := auth.RequirePermission("refund.approve")
 	portal.POST("/refunds/:id/approve", perm, decide(true))
 	portal.POST("/refunds/:id/reject", perm, decide(false))
+	// Pays out an APPROVED refund again, e.g. after the PSP reported the previous attempt as failed. A new attempt
+	// (new idempotency key) is made only because the failed one no longer counts as a live disbursement.
+	portal.POST("/refunds/:id/execute", perm, func(c *gin.Context) {
+		err := rs.Execute(c.Request.Context(), c.Param("id"))
+		refundErr(c, err, func() {
+			st, serr := rs.StatusOf(c.Request.Context(), c.Param("id"))
+			if serr != nil {
+				apiresponse.Internal(c)
+				return
+			}
+			apiresponse.OK(c, gin.H{"id": c.Param("id"), "status": st})
+		})
+	})
 
 	settleErr := func(c *gin.Context, err error, ok func()) {
 		switch {

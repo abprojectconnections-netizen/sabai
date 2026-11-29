@@ -740,7 +740,11 @@ paths:
   /refunds:
     post:
       summary: Request a refund for the caller's booking
-      description: The amount is calculated by the server from the booking snapshot terms. Auto-approved only inside the free-cancellation window, up to the AUTO limit, for reason CUSTOMER_CANCELLATION and a partner that is not high risk.
+      description: >-
+        The amount is calculated by the server from the booking snapshot terms. Auto-approved only inside the free-cancellation window,
+        up to the AUTO limit, for reason CUSTOMER_CANCELLATION and a partner that is not high risk. An auto-approved ORIGINAL_METHOD
+        refund is paid out at once: `status` is COMPLETED, or PROCESSING when the PSP settles it later (Stripe PromptPay); a
+        PROCESSING refund is booked (payment refunded amount, booking cancellation) only when the PSP's webhook reports success.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
@@ -797,6 +801,19 @@ paths:
             schema: { $ref: '#/components/schemas/DecisionRequest' }
       responses:
         '200': { description: "Rejected" }
+  /portal/refunds/{id}/execute:
+    post:
+      summary: Pay out an APPROVED refund again (requires `refund.approve`)
+      description: >-
+        For a refund whose previous PSP attempt failed (the refund went back to APPROVED with psp_refund_status FAILED). Makes a
+        new attempt with a new idempotency key. 409 while an attempt is still PROCESSING or when the refund is not APPROVED.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: "Object {id, status}: COMPLETED, or PROCESSING when the PSP settles later" }
+        '403': { description: Missing refund.approve }
+        '404': { description: Refund not found }
+        '409': { description: Not APPROVED (e.g. an attempt is still PROCESSING) }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Already decided or wrong state" }
