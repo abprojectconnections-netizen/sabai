@@ -18,7 +18,7 @@ proposal. Nothing here goes live until the owner answers; the "proposed default"
 | 11 | Settlement cadence and reconciliation window | Finance | Weekly (Tuesday), 7-day window after the last service date; batches are prepared by a named person | `partner_contracts`, `settlement.Build` |
 | 12 | Who may prepare, review and approve a settlement | Finance + Security | Preparer, reviewer and approver must be three different people | settlement checks, DB CHECK |
 | 13 | "High risk" partner definition (blocks auto-approval) | Risk | Partner `risk_level = HIGH` | `refund.Create` |
-| 14 | Payment service provider choice, credentials and sandbox | Finance + Engineering | Mock provider only | `payment.Provider` |
+| 14 | Payment service provider choice, credentials and sandbox | Finance + Engineering | Mock by default. **Sandbox decided (owner, 2026-11-29): Stripe test mode is allowed outside production without go-live approvals** (test key only). The live PSP choice and live credentials are still open | `payment.Provider`, `payment.Stripe`, `safety.Sandbox` |
 | 15 | Go-live approvals | PSP, Legal, Accounting, Security | A real provider or live supplier needs all four recorded; otherwise the service refuses to start it | `go_live_approvals`, `safety.Check` |
 | 16 | Can the wallet pay for new bookings, or stay refund-credit only | Legal + Finance | Refund credit only: no top-up, transfer, withdrawal or checkout use | wallet module, web checkout |
 

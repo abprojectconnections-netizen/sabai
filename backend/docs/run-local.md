@@ -72,3 +72,31 @@ Registers a user, books a tour 5 days out, pays through the simulator and reques
 `config/env/local.env` (or `local.env.example` when you have no private copy). `make local-up`, `local-seed`, `local-api`
 work the same. It refuses to run with `APP_ENV=prod|production`. Environment templates for local/test/staging/production and
 their rules are in `config/env/README.md`.
+
+## Stripe sandbox (optional)
+
+The mock provider is the default and needs nothing. To try Stripe's **test mode** instead (no real money moves):
+
+1. In the Stripe dashboard (test mode), copy a secret key `sk_test_...` (or a restricted key `rk_test_...` with write access to
+   PaymentIntents and Refunds).
+2. Forward webhooks to the API with the Stripe CLI and copy the `whsec_...` it prints:
+   `stripe listen --forward-to localhost:8088/api/v1/webhooks/payments --events payment_intent.succeeded,payment_intent.payment_failed`
+3. In your untracked `config/env/local.env`: `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY=sk_test_...`,
+   `STRIPE_WEBHOOK_SECRET=whsec_...`, then restart the API.
+4. Book, create a `PROMPTPAY_QR` intent: the response carries Stripe's QR data. In test mode the PromptPay instructions page
+   from Stripe lets you authorise or fail the test payment; the signed webhook then moves the booking to `PAID`.
+
+Rules enforced in code (`safety.Check`, `payment.NewStripeFromEnv`):
+- without the four go-live approvals, Stripe runs only with a test key and `APP_ENV` other than production;
+- the API refuses to start with a live key outside production, a test key in production, or a missing key or webhook secret;
+- `/dev/payments/simulate` stays mock-only; partner payouts are refused (they would need Stripe Connect);
+- `CARD` intents are created but not confirmed: card details must be collected by Stripe's client SDK, which the apps do not
+  have yet, so in practice the sandbox is PromptPay.
+
+Checked against Stripe's docs (2026-11-29): PromptPay needs the payer's e-mail at confirmation, amounts are in satang
+(THB minimum 10.00), success is `payment_intent.succeeded`, and the QR string is `next_action.promptpay_display_qr_code.data`.
+
+**Known limitation, must be fixed before any live use:** Stripe refunds PromptPay payments **asynchronously** (the customer may
+be e-mailed for a bank account; the outcome arrives as `refund.updated` / `refund.failed`). This system still records a refund
+as `COMPLETED` as soon as Stripe accepts it (`pending`). In test mode refunds succeed, so the sandbox is unaffected.
+

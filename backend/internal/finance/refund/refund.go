@@ -326,8 +326,9 @@ func (s *Service) Execute(ctx context.Context, refundID string) error {
 	}
 	defer tx.Rollback()
 	var status, method, paymentID, bookingID, userID, approved, ref string
-	if err := tx.QueryRowContext(ctx, `SELECT r.status, r.method, r.payment_id, r.booking_id, b.user_id, r.approved_amount, p.provider_reference FROM refund_requests r JOIN bookings b ON b.id = r.booking_id JOIN payments p ON p.id = r.payment_id WHERE r.id = ? FOR UPDATE`, refundID).
-		Scan(&status, &method, &paymentID, &bookingID, &userID, &approved, &ref); err != nil {
+	var pspIntent sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT r.status, r.method, r.payment_id, r.booking_id, b.user_id, r.approved_amount, p.provider_reference, pi.provider_intent_id FROM refund_requests r JOIN bookings b ON b.id = r.booking_id JOIN payments p ON p.id = r.payment_id LEFT JOIN payment_intents pi ON pi.id = p.payment_intent_id WHERE r.id = ? FOR UPDATE`, refundID).
+		Scan(&status, &method, &paymentID, &bookingID, &userID, &approved, &ref, &pspIntent); err != nil {
 		return ErrNotFound
 	}
 	if status == "COMPLETED" {
@@ -357,7 +358,7 @@ func (s *Service) Execute(ctx context.Context, refundID string) error {
 	var pspRef sql.NullString
 	var ledgerID sql.NullString
 	if method == "ORIGINAL_METHOD" {
-		r, err := s.provider.Refund(ctx, ref, amount, key)
+		r, err := s.provider.Refund(ctx, payment.RefundRequest{PaymentReference: ref, ProviderIntentID: pspIntent.String, Amount: amount, Key: key})
 		if err != nil {
 			return err
 		}

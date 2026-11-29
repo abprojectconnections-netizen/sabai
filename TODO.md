@@ -29,7 +29,9 @@
 - [x] Public per-date availability API: `GET /catalog/items/{id}/availability`.
 - [x] Flutter: date and quantity picker on the availability API (sold-out days shown, quantity capped by remaining units and 20).
 - [x] Web prototype: same date and quantity picker (sold-out days disabled, quantity capped, 409 shown as sold out).
-- [ ] Payment adapters: Stripe and PromptPay with verified webhooks.
+- [x] Stripe sandbox adapter (test mode, outside production): PromptPay QR, refunds, signed webhooks (`Stripe-Signature`), start-up checks.
+- [ ] Async PSP refunds: keep the refund PROCESSING (psp_refund_status PENDING) until `refund.updated`/`refund.failed`; required before live.
+- [ ] Payments still open: card collection with Stripe's client SDK in the apps, QR rendering, live PSP decision (design 0004 row 14).
 - [ ] Wallet, coin, rewards, affiliate, commissions, and promotions.
 - [ ] Chat, notifications, document storage, maps, live tracking, and AI adapters.
 - [ ] Admin operational flows, monitoring, backups, security tests, and deployment runbooks.

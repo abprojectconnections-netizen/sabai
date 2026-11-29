@@ -34,6 +34,9 @@ type Service struct {
 	now      func() time.Time
 }
 
+// SignatureHeader is the header the configured provider signs its webhooks in.
+func (s *Service) SignatureHeader() string { return s.provider.SignatureHeader() }
+
 func NewService(db *sql.DB, p Provider, cfg safety.Config) *Service {
 	return &Service{db: db, provider: p, cfg: cfg, now: time.Now}
 }
@@ -64,12 +67,18 @@ func (s *Service) CreateIntent(ctx context.Context, userID, bookingID, method, i
 
 	var in Intent
 	var amt string
-	err = tx.QueryRowContext(ctx, `SELECT i.id, p.id, i.payment_reference, i.status, i.method, i.currency_code, i.amount, i.expires_at FROM payment_intents i JOIN payments p ON p.payment_intent_id = i.id AND p.leg_no = 1
-		WHERE i.user_id = ? AND i.idempotency_key = ?`, userID, idemKey).Scan(&in.ID, &in.PaymentID, &in.Reference, &in.Status, &in.Method, &in.Currency, &amt, &in.ExpiresAt)
+	var pspIntent sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT i.id, p.id, i.payment_reference, i.status, i.method, i.currency_code, i.amount, i.expires_at, i.provider_intent_id FROM payment_intents i JOIN payments p ON p.payment_intent_id = i.id AND p.leg_no = 1
+		WHERE i.user_id = ? AND i.idempotency_key = ?`, userID, idemKey).Scan(&in.ID, &in.PaymentID, &in.Reference, &in.Status, &in.Method, &in.Currency, &amt, &in.ExpiresAt, &pspIntent)
 	if err == nil {
 		in.Amount, _ = money.Parse(amt)
 		in.Replayed = true
-		in.QR = "MOCK-QR:" + in.Reference + ":" + in.Amount.String()
+		if r, ok := s.provider.(QRRetriever); ok && pspIntent.Valid && in.Method == "PROMPTPAY_QR" {
+			// best effort: a replay without QR still tells the client the intent exists
+			in.QR, _ = r.QRFor(ctx, pspIntent.String)
+		} else if s.provider.Code() == "mock" {
+			in.QR = "MOCK-QR:" + in.Reference + ":" + in.Amount.String()
+		}
 		return in, nil
 	} else if err != sql.ErrNoRows {
 		return Intent{}, err
@@ -99,8 +108,12 @@ func (s *Service) CreateIntent(ctx context.Context, userID, bookingID, method, i
 	if live > 0 {
 		return Intent{}, ErrNotPayable // one live payment attempt per booking; a new one needs the previous to fail or expire
 	}
+	var email string
+	if err := tx.QueryRowContext(ctx, "SELECT email FROM users WHERE id = ?", userID).Scan(&email); err != nil {
+		return Intent{}, err
+	}
 	ref := "PAY-" + uuid.NewString()
-	charge, err := s.provider.CreateCharge(ctx, ChargeRequest{Reference: ref, Amount: amount, Currency: currency, Method: method})
+	charge, err := s.provider.CreateCharge(ctx, ChargeRequest{Reference: ref, Amount: amount, Currency: currency, Method: method, Email: email})
 	if err != nil {
 		return Intent{}, err
 	}
