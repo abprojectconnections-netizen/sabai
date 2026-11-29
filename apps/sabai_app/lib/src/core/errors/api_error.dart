@@ -30,6 +30,8 @@ String describeApiErrorTh(Object error) {
       return 'ไม่พบรายการที่ต้องการ';
     case 'CONFLICT':
       return 'ไม่สามารถทำรายการนี้ได้ในสถานะปัจจุบันของการจอง';
+    case 'SOLD_OUT':
+      return 'ที่ว่างของวันที่เลือกไม่พอแล้ว กลับไปเลือกวันหรือจำนวนใหม่';
     case 'FINANCIAL_TRANSACTIONS_DISABLED':
       return 'ระบบการเงินยังไม่เปิดใช้งานในสภาพแวดล้อมนี้';
     case 'FEATURE_DISABLED':

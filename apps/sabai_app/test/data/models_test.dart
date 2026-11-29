@@ -45,4 +45,15 @@ void main() {
     expect(debit.isCredit, isFalse);
     expect(debit.amount, 30);
   });
+  test('AvailabilityDay: remaining is never negative and a booking line is capped at 20 units', () {
+    final d = AvailabilityDay.fromJson({'date': '2030-01-10', 'remaining': 35, 'price': '100.50'});
+    expect(d.isAvailable, isTrue);
+    expect(d.maxQuantity, 20);
+    expect(d.price, 100.5);
+    expect(AvailabilityDay.fromJson({'date': '2030-01-10', 'remaining': 4}).maxQuantity, 4);
+    final bad = AvailabilityDay.fromJson({'date': '2030-01-10', 'remaining': -2});
+    expect(bad.remaining, 0);
+    expect(bad.isAvailable, isFalse);
+    expect(AvailabilityDay.fromJson({'date': '2030-01-10'}).isAvailable, isFalse);
+  });
 }

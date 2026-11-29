@@ -18,6 +18,10 @@ abstract class AppRepository {
   /// Public catalogue (no sign-in needed).
   Future<List<Listing>> listings();
 
+  /// Remaining units and unit price per service date for one catalogue item (public, read-only), date order.
+  /// Sold-out days are included with remaining 0. [from]/[to] are optional YYYY-MM-DD; the server clips past dates.
+  Future<List<AvailabilityDay>> availability(String itemId, {String from = '', String to = ''});
+
   Future<Session> login({required String email, required String password});
 
   Future<Session> register({

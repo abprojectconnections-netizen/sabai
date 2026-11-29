@@ -56,6 +56,35 @@ class Listing {
   }
 }
 
+/// One service date of a bookable item (GET /catalog/items/{id}/availability).
+/// [remaining] is a server snapshot: units held by unpaid bookings are already subtracted. The booking request is
+/// still the authority (it can answer 409 if the day sold out meanwhile). [price] is the server's unit price, display only.
+class AvailabilityDay {
+  const AvailabilityDay({required this.date, required this.remaining, required this.price});
+
+  /// YYYY-MM-DD
+  final String date;
+  final int remaining;
+  final num price;
+
+  bool get isAvailable => remaining > 0;
+
+  /// The server accepts 1-20 units per item line.
+  static const maxPerBooking = 20;
+
+  /// Most units the customer can pick for this day.
+  int get maxQuantity => remaining < maxPerBooking ? remaining : maxPerBooking;
+
+  factory AvailabilityDay.fromJson(Map<String, dynamic> j) {
+    final r = j['remaining'];
+    return AvailabilityDay(
+      date: (j['date'] ?? '').toString(),
+      remaining: r is num ? (r < 0 ? 0 : r.toInt()) : 0,
+      price: parseAmount(j['price']),
+    );
+  }
+}
+
 enum BookingStatus { pending, confirmed, completed, cancelled, refunded, unknown }
 
 class Booking {

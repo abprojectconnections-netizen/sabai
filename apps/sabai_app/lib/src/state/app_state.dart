@@ -104,12 +104,25 @@ class AppState extends ChangeNotifier {
 
   Future<bool> refreshAccount() => _run(_refreshAccount);
 
-  /// Pays for [listing]. On success [result] receives the server-reported outcome.
-  Future<CheckoutResult?> pay(Listing listing, {bool simulateFailure = false}) async {
+  /// Books [quantity] units of [listing] on [serviceDate] (default: its next available date) and pays.
+  /// On success [result] receives the server-reported outcome. A 409 from the booking means the day no longer has
+  /// enough units: it is reported as SOLD_OUT so the customer is told to pick again.
+  Future<CheckoutResult?> pay(Listing listing,
+      {String? serviceDate, int quantity = 1, bool simulateFailure = false}) async {
     CheckoutResult? result;
     await _run(() async {
-      result = await repository.pay(
-          inventoryItemId: listing.id, serviceDate: listing.serviceDate, simulateFailure: simulateFailure);
+      try {
+        result = await repository.pay(
+            inventoryItemId: listing.id,
+            serviceDate: serviceDate ?? listing.serviceDate,
+            quantity: quantity,
+            simulateFailure: simulateFailure);
+      } on ApiError catch (e) {
+        if (e.code == 'CONFLICT') {
+          throw ApiError(code: 'SOLD_OUT', message: e.message, status: e.status, requestId: e.requestId);
+        }
+        rethrow;
+      }
       await _refreshAccount();
     });
     return result;

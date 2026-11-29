@@ -204,4 +204,33 @@ void main() {
     expect(w.balance, 250);
     expect(w.transactions.single.isCredit, isTrue);
   });
+  test('availability is public, sends the window and parses days; a bad payload is an error', () async {
+    final calls = <http.Request>[];
+    final r = repo(MockClient((req) async {
+      calls.add(req);
+      return json(200, {
+        'data': {
+          'item_id': 'i 1',
+          'days': [
+            {'date': '2030-01-10', 'remaining': 3, 'available': true, 'price': '1490.00', 'currency': 'THB'},
+            {'date': '2030-01-11', 'remaining': 0, 'available': false, 'price': '1590.00', 'currency': 'THB'},
+          ]
+        }
+      });
+    }));
+    final days = await r.availability('i 1', from: '2030-01-10', to: '2030-01-20');
+    expect(days.map((d) => d.date), ['2030-01-10', '2030-01-11']);
+    expect(days.first.remaining, 3);
+    expect(days.first.price, 1490);
+    expect(days.last.isAvailable, isFalse);
+    expect(calls.single.url.path, '/catalog/items/i%201/availability');
+    expect(calls.single.url.queryParameters, {'from': '2030-01-10', 'to': '2030-01-20'});
+    expect(calls.single.headers.containsKey('Authorization'), isFalse);
+
+    await r.availability('i1');
+    expect(calls.last.url.hasQuery, isFalse);
+
+    final bad = repo(MockClient((_) async => json(200, {'data': {'item_id': 'x'}})));
+    expect(() => bad.availability('x'), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'BAD_RESPONSE')));
+  });
 }

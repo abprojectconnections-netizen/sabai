@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/util/dates.dart';
 import '../../core/util/format.dart';
 import '../../data/models/models.dart';
 import '../../state/app_state.dart';
 
 class CheckoutScreen extends StatefulWidget {
-  const CheckoutScreen({super.key, required this.listing});
+  const CheckoutScreen({super.key, required this.listing, required this.day, this.quantity = 1});
 
   final Listing listing;
+
+  /// The service date picked on the detail screen (unit price there is display only).
+  final AvailabilityDay day;
+  final int quantity;
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
@@ -18,7 +23,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   CheckoutResult? _result;
 
   Future<void> _pay({bool simulateFailure = false}) async {
-    final r = await context.read<AppState>().pay(widget.listing, simulateFailure: simulateFailure);
+    final r = await context.read<AppState>().pay(widget.listing,
+        serviceDate: widget.day.date, quantity: widget.quantity, simulateFailure: simulateFailure);
     if (mounted) setState(() => _result = r);
   }
 
@@ -38,10 +44,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(l.title, style: Theme.of(context).textTheme.titleLarge),
-          Text('วันที่ใช้บริการ ${l.serviceDate} · 1 หน่วย'),
+          Text('วันที่ใช้บริการ ${formatDate(widget.day.date)} · ${widget.quantity} หน่วย', key: const Key('checkoutSummary')),
           const SizedBox(height: 16),
           if (result == null) ...[
-            Text('ยอดที่แสดง ${formatBaht(l.price)}'),
+            Text('ราคาต่อหน่วย ${formatBaht(widget.day.price)} × ${widget.quantity}'),
             const Text('ยอดชำระจริงมาจากเซิร์ฟเวอร์หลังสร้างรายการจอง'),
             if (!state.repository.isRealCheckout)
               const Padding(
