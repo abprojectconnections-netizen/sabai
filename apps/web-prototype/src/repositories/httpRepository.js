@@ -1,6 +1,6 @@
 import { emptyAccountSnapshot, validateTrip } from './contract';
 import { ApiError } from './errors';
-import { toBooking, toListing, toNotification, toReview, toWalletTransaction } from './mappers';
+import { toAvailabilityDay, toBooking, toListing, toNotification, toReview, toWalletTransaction } from './mappers';
 
 const newRequestId = () => (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function' ? globalThis.crypto.randomUUID() : `req-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
@@ -110,6 +110,18 @@ export function createHttpRepository({ baseUrl, mode, fetchImpl, timeoutMs = 100
       async register({ email, password, displayName }) { return toSession(await request('/auth/register', { method: 'POST', body: { email, password, display_name: displayName } })); },
       logout() { accessToken = ''; },
     },
+    catalog: {
+      /** Public: no token is sent. The server clips past dates and caps the window at 62 days. */
+      async availability(itemId, { from = '', to = '' } = {}) {
+        const q = new URLSearchParams();
+        if (from) q.set('from', from);
+        if (to) q.set('to', to);
+        const qs = q.toString();
+        const data = await request(`/catalog/items/${encodeURIComponent(itemId)}/availability${qs ? `?${qs}` : ''}`);
+        if (!data || !Array.isArray(data.days)) throw new ApiError({ code: 'BAD_RESPONSE', message: 'availability payload is invalid' });
+        return data.days.filter((d) => d && typeof d === 'object').map(toAvailabilityDay);
+      },
+    },
     checkout: {
       supported: true,
       /**
@@ -122,7 +134,14 @@ export function createHttpRepository({ baseUrl, mode, fetchImpl, timeoutMs = 100
         const attempt = `${inventoryItemId}|${serviceDate}|${quantity}`;
         if (!attemptKeys.has(attempt)) attemptKeys.set(attempt, newRequestId());
         const key = attemptKeys.get(attempt);
-        const b = await request('/bookings', { method: 'POST', auth: true, headers: { 'Idempotency-Key': `web-bk-${key}` }, body: { items: [{ inventory_item_id: inventoryItemId, service_date: serviceDate, quantity }] } });
+        let b;
+        try {
+          b = await request('/bookings', { method: 'POST', auth: true, headers: { 'Idempotency-Key': `web-bk-${key}` }, body: { items: [{ inventory_item_id: inventoryItemId, service_date: serviceDate, quantity }] } });
+        } catch (e) {
+          // 409 on booking creation = not enough units left that day (another customer was faster): ask to pick again.
+          if (e.code === 'CONFLICT') { attemptKeys.delete(attempt); throw new ApiError({ code: 'SOLD_OUT', message: e.message, status: e.status, requestId: e.requestId }); }
+          throw e;
+        }
         if (!b || typeof b.id !== 'string') throw new ApiError({ code: 'BAD_RESPONSE', message: 'booking payload is invalid' });
         const intent = await request('/payments/intents', { method: 'POST', auth: true, headers: { 'Idempotency-Key': `web-pi-${key}` }, body: { booking_id: b.id, method } });
         if (!intent || typeof intent.payment_reference !== 'string') throw new ApiError({ code: 'BAD_RESPONSE', message: 'payment payload is invalid' });

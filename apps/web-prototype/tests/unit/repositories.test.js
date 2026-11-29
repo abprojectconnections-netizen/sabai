@@ -4,6 +4,7 @@ import { ApiError, describeApiErrorTh } from '../../src/repositories/errors';
 import { createHttpRepository } from '../../src/repositories/httpRepository';
 import { createRepository } from '../../src/repositories';
 import { createMockRepository } from '../../src/repositories/mockRepository';
+import { addDaysISO, todayISO } from '../../src/domain/dates';
 
 afterEach(() => vi.useRealTimers());
 
@@ -332,5 +333,72 @@ describe('mock trips behave like the backend', () => {
     await expect(trips.update(t.id, { status: 'NOPE' })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     await trips.remove(t.id);
     await expect(trips.get(t.id)).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+  });
+});
+
+describe('catalog availability and sold-out checkout', () => {
+  it('http: public GET with an encoded id and optional window, mapped to the picker shape', async () => {
+    const f = fakeFetch(json(200, { data: { item_id: 'i 1', days: [
+      { date: '2030-01-10', remaining: 3, available: true, price: '1490.00', currency: 'THB' },
+      { date: '2030-01-11', remaining: 0, available: false, price: '1590.00', currency: 'THB' },
+    ] }, request_id: 'r' }));
+    const repo = http(f);
+    const days = await repo.catalog.availability('i 1', { from: '2030-01-10', to: '2030-01-20' });
+    expect(days).toEqual([
+      { date: '2030-01-10', remaining: 3, available: true, price: 1490 },
+      { date: '2030-01-11', remaining: 0, available: false, price: 1590 },
+    ]);
+    const url = new URL(f.calls.at(-1).url);
+    expect(url.pathname).toBe('/api/v1/catalog/items/i%201/availability');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ from: '2030-01-10', to: '2030-01-20' });
+    expect(f.calls.at(-1).init.headers.Authorization).toBeUndefined();
+    await repo.catalog.availability('i1');
+    expect(new URL(f.calls.at(-1).url).search).toBe('');
+  });
+  it('http: rejects a payload without days and treats a negative count as sold out', async () => {
+    await expect(http(fakeFetch(json(200, { data: { item_id: 'x' }, request_id: 'r' }))).catalog.availability('x')).rejects.toMatchObject({ code: 'BAD_RESPONSE' });
+    const [d] = await http(fakeFetch(json(200, { data: { days: [{ date: '2030-01-10', remaining: -3, price: 'x' }] }, request_id: 'r' }))).catalog.availability('x');
+    expect(d).toEqual({ date: '2030-01-10', remaining: 0, available: false, price: 0 });
+  });
+  it('http checkout: a 409 on booking creation is SOLD_OUT, explained in Thai, and the next try uses a new key', async () => {
+    const seen = [];
+    let conflict = true;
+    const f = (url, init) => {
+      const path = new URL(url).pathname;
+      seen.push({ path, init });
+      if (path === '/bookings' && conflict) return json(409, { error: { code: 'CONFLICT', message: 'insufficient availability' }, request_id: 'r' });
+      if (path === '/bookings') return json(201, { data: { id: 'bk1' }, request_id: 'r' });
+      if (path === '/payments/intents') return json(201, { data: { payment_reference: 'PAY1' }, request_id: 'r' });
+      if (path === '/bookings/bk1') return json(200, { data: { id: 'bk1', booking_code: 'SB1', status: 'CONFIRMED', payable_total: '2980.00' }, request_id: 'r' });
+      return json(404, { error: { code: 'NOT_FOUND', message: 'x' }, request_id: 'r' });
+    };
+    const repo = createHttpRepository({ baseUrl: 'https://api.test', mode: 'beta', fetchImpl: f, sleepImpl: async () => {}, pollTries: 1 });
+    const input = { inventoryItemId: 'i1', serviceDate: '2030-01-10', quantity: 2 };
+    const err = await repo.checkout.pay(input).catch((e) => e);
+    expect(err).toMatchObject({ code: 'SOLD_OUT', status: 409 });
+    expect(describeApiErrorTh(err)).toBe('ที่ว่างของวันที่เลือกไม่พอแล้ว กลับไปเลือกวันหรือจำนวนใหม่');
+    expect(seen.some((s) => s.path === '/payments/intents')).toBe(false); // nothing is paid when the booking is refused
+    conflict = false;
+    const r = await repo.checkout.pay(input);
+    expect(r.payableTotal).toBe(2980);
+    const keys = seen.filter((s) => s.path === '/bookings').map((s) => s.init.headers['Idempotency-Key']);
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(JSON.parse(seen.filter((s) => s.path === '/bookings')[1].init.body).items[0].quantity).toBe(2);
+  });
+  it('mock: 7 days from tomorrow, 5 units a day, the third day full, unknown items are NOT_FOUND', async () => {
+    const repo = createMockRepository();
+    const days = await repo.catalog.availability('1');
+    expect(days).toHaveLength(7);
+    expect(days.map((d) => d.remaining)).toEqual([5, 5, 0, 5, 5, 5, 5]);
+    expect(days[0].date).toBe(addDaysISO(todayISO(), 1));
+    expect(days[0].price).toBe(1490);
+    const one = await repo.catalog.availability(1, { from: days[3].date, to: days[3].date });
+    expect(one.map((d) => d.date)).toEqual([days[3].date]);
+    await expect(repo.catalog.availability('nope')).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+  });
+  it('the contract requires catalog.availability', () => {
+    const repo = createMockRepository();
+    delete repo.catalog;
+    expect(() => assertRepository(repo)).toThrow(/catalog\.availability/);
   });
 });

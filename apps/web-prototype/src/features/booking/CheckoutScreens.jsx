@@ -1,5 +1,6 @@
 import { Calendar, CheckCircle2, CreditCard, Lock, QrCode, Ticket, Wallet } from 'lucide-react';
 import { PrimaryButton, SecondaryButton, TextField, TopBar } from '../../components/ui';
+import { fmtDate } from '../../domain/dates';
 import { payableTotal } from '../../domain/pricing';
 import { TYPE_LABEL } from '../../ui/typeMeta';
 
@@ -14,6 +15,7 @@ export function BookingScreen({ item, onBack, onPay }) {
           <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-soft)', marginBottom: 6 }}>{TYPE_LABEL[item.type] || 'รายการ'}</p>
           <p className="font-display" style={{ fontSize: 16, fontWeight: 600 }}>{item.title}</p>
           <p style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>{item.subtitle}</p>
+          {item.quantity && <p style={{ fontSize: 12.5, fontWeight: 600, marginTop: 8 }}>วันที่ใช้บริการ {fmtDate(item.serviceDate)} · {item.quantity} หน่วย</p>}
         </div>
         <div>
           <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>รหัสส่วนลด</p>
@@ -30,6 +32,7 @@ export function BookingScreen({ item, onBack, onPay }) {
           </div>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {item.quantity && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span style={{ color: 'var(--ink-soft)' }}>ราคาต่อหน่วย</span><span style={{ fontWeight: 600 }}>฿{item.unitPrice.toLocaleString()} × {item.quantity}</span></div>}
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span style={{ color: 'var(--ink-soft)' }}>ราคารวม</span><span style={{ fontWeight: 600 }}>฿{item.price.toLocaleString()}</span></div>
           <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 10, borderTop: '1px dashed var(--border)' }}>
             <span style={{ fontWeight: 700 }}>ยอดชำระทั้งหมด</span>

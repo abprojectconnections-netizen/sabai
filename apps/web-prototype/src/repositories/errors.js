@@ -20,6 +20,7 @@ export function describeApiErrorTh(error) {
     case 'FORBIDDEN': return 'คุณไม่มีสิทธิ์ทำรายการนี้';
     case 'VALIDATION_ERROR': return `ข้อมูลไม่ถูกต้อง: ${error.message}`;
     case 'NOT_FOUND': return 'ไม่พบรายการที่ต้องการ';
+    case 'SOLD_OUT': return 'ที่ว่างของวันที่เลือกไม่พอแล้ว กลับไปเลือกวันหรือจำนวนใหม่';
     case 'CONFLICT': return 'ไม่สามารถทำรายการนี้ได้ในสถานะปัจจุบันของการจอง';
     case 'FINANCIAL_TRANSACTIONS_DISABLED': return 'ระบบการเงินยังไม่เปิดใช้งานในสภาพแวดล้อมนี้';
     case 'NETWORK_ERROR': return 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง';
