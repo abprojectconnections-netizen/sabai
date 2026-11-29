@@ -720,9 +720,15 @@ paths:
   /webhooks/payments:
     post:
       summary: Payment provider webhook (public; authenticated by signature)
-      description: Verified with `X-Signature` (HMAC-SHA256), a 5-minute replay window and a unique provider event id. A 5xx response makes the provider retry.
+      description: >-
+        The header depends on PAYMENT_PROVIDER. mock: `X-Signature` (HMAC-SHA256 over the raw body). stripe (sandbox):
+        `Stripe-Signature` (`t=<unix>,v1=<hex>`, HMAC-SHA256 over `<t>.<raw body>`, 5-minute tolerance); events
+        payment_intent.succeeded and payment_intent.payment_failed are applied, others are recorded as unknown.
+        Both use a 5-minute replay window on the signature time and a unique provider event id. A 5xx response makes the provider retry.
       security: []
-      parameters: [{ name: X-Signature, in: header, required: true, schema: { type: string } }]
+      parameters:
+        - { name: X-Signature, in: header, required: false, description: "mock provider", schema: { type: string } }
+        - { name: Stripe-Signature, in: header, required: false, description: "stripe provider", schema: { type: string } }
       requestBody:
         required: true
         content:

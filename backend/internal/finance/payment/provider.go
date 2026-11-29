@@ -28,23 +28,40 @@ type ChargeRequest struct {
 	Amount    money.Amount
 	Currency  string
 	Method    string
+	Email     string // payer e-mail; some methods (Stripe PromptPay) require it
+}
+
+// RefundRequest: PaymentReference is ours (PAY-...); ProviderIntentID is the PSP's id for the same charge
+// (payment_intents.provider_intent_id). Key makes a retry safe: the same key must never refund twice.
+type RefundRequest struct {
+	PaymentReference string
+	ProviderIntentID string
+	Amount           money.Amount
+	Key              string
 }
 
 type ChargeResponse struct{ ProviderIntentID, QRPayload string }
 
 var ErrBadSignature = errors.New("invalid webhook signature")
 
-// Provider hides the PSP. The real one is chosen only after the PSP evaluation and go-live approvals (Section 8.8);
-// until then only the mock exists and it moves no money.
+// Provider hides the PSP. A real one runs live only after the PSP evaluation and go-live approvals (Section 8.8);
+// until then: the mock (moves no money) or Stripe with a test key outside prod (sandbox, see safety.Check).
 type Provider interface {
 	Code() string
 	CreateCharge(ctx context.Context, r ChargeRequest) (ChargeResponse, error)
 	// VerifyAndParse checks the signature over the raw body and parses it; it must not accept unsigned input.
 	VerifyAndParse(signature string, body []byte) (Event, error)
-	// Refund returns the provider's refund reference. The key makes a retry safe: the same key must never refund twice.
-	Refund(ctx context.Context, paymentReference string, amount money.Amount, key string) (string, error)
+	// Refund returns the provider's refund reference.
+	Refund(ctx context.Context, r RefundRequest) (string, error)
 	// Payout sends money to a partner bank account. Same idempotency rule.
 	Payout(ctx context.Context, reference string, amount money.Amount, key string) (string, error)
+	// SignatureHeader names the HTTP header carrying the webhook signature.
+	SignatureHeader() string
+}
+
+// QRRetriever is implemented by providers that can return the QR of an existing charge again (idempotent replays).
+type QRRetriever interface {
+	QRFor(ctx context.Context, providerIntentID string) (string, error)
 }
 
 // Mock is the development/test provider. Its webhook signature is HMAC-SHA256 over the raw body with a shared secret,
@@ -52,6 +69,8 @@ type Provider interface {
 type Mock struct{ Secret string }
 
 func (Mock) Code() string { return "mock" }
+
+func (Mock) SignatureHeader() string { return "X-Signature" }
 
 func (m Mock) CreateCharge(_ context.Context, r ChargeRequest) (ChargeResponse, error) {
 	return ChargeResponse{ProviderIntentID: "mock_" + r.Reference, QRPayload: "MOCK-QR:" + r.Reference + ":" + r.Amount.String()}, nil
@@ -87,8 +106,8 @@ func (m Mock) VerifyAndParse(signature string, body []byte) (Event, error) {
 	return Event{ID: b.EventID, Type: b.Type, PaymentReference: b.Reference, Amount: amt, Currency: b.Currency, Timestamp: time.Unix(b.Timestamp, 0).UTC()}, nil
 }
 
-func (Mock) Refund(_ context.Context, paymentReference string, _ money.Amount, key string) (string, error) {
-	return "mock_refund_" + key, nil
+func (Mock) Refund(_ context.Context, r RefundRequest) (string, error) {
+	return "mock_refund_" + r.Key, nil
 }
 
 func (Mock) Payout(_ context.Context, _ string, _ money.Amount, key string) (string, error) {

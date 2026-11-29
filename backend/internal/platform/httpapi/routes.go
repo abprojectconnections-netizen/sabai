@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"database/sql"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -28,8 +30,25 @@ import (
 )
 
 // RegisterRoutes wires the API with financial settings read from the environment (safe defaults: disabled, mock provider).
+// A misconfigured PSP stops the process at start-up instead of failing on the first payment.
 func RegisterRoutes(router *gin.Engine, db *sql.DB, jwtSecret string) {
-	RegisterRoutesWith(router, db, jwtSecret, safety.FromEnv(), payment.Mock{Secret: os.Getenv("MOCK_PSP_SECRET")})
+	cfg := safety.FromEnv()
+	provider, err := providerFromEnv(cfg)
+	if err != nil {
+		log.Fatalf("payment provider: %v", err)
+	}
+	RegisterRoutesWith(router, db, jwtSecret, cfg, provider)
+}
+
+// providerFromEnv builds the PSP adapter named by PAYMENT_PROVIDER. Unknown names are refused, never silently mocked.
+func providerFromEnv(cfg safety.Config) (payment.Provider, error) {
+	switch cfg.PaymentProvider {
+	case "mock":
+		return payment.Mock{Secret: os.Getenv("MOCK_PSP_SECRET")}, nil
+	case "stripe":
+		return payment.NewStripeFromEnv(os.Getenv("STRIPE_SECRET_KEY"), os.Getenv("STRIPE_WEBHOOK_SECRET"), cfg.Environment)
+	}
+	return nil, fmt.Errorf("unknown PAYMENT_PROVIDER %q (mock | stripe)", cfg.PaymentProvider)
 }
 
 func RegisterRoutesWith(router *gin.Engine, db *sql.DB, jwtSecret string, cfg safety.Config, provider payment.Provider) {

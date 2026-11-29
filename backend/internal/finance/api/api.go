@@ -119,7 +119,7 @@ func webhook(s *payment.Service) gin.HandlerFunc {
 			apiresponse.BadRequest(c, "unreadable body")
 			return
 		}
-		res, err := s.HandleWebhook(c.Request.Context(), c.GetHeader("X-Signature"), body)
+		res, err := s.HandleWebhook(c.Request.Context(), c.GetHeader(s.SignatureHeader()), body)
 		switch {
 		case res == payment.RejectedSignature:
 			apiresponse.Unauthorized(c)
