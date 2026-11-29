@@ -4,7 +4,7 @@ export function TopBar({ title, onBack, right }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px', borderBottom: '1px solid var(--border)', background: 'var(--surface)', flexShrink: 0 }}>
       {onBack && (
-        <button onClick={onBack} style={{ background: 'var(--pine-pale)', border: 'none', width: 36, height: 36, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+        <button onClick={onBack} aria-label="ย้อนกลับ" style={{ background: 'var(--pine-pale)', border: 'none', width: 36, height: 36, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
           <ArrowLeft size={18} color="var(--pine)" />
         </button>
       )}

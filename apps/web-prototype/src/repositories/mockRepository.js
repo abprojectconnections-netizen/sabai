@@ -1,6 +1,7 @@
 import { INITIAL_COMMENTS, INITIAL_COUPONS, INITIAL_POSTS, seedBookings, seedEvents, seedNotifications, seedReviews, seedWalletTransactions } from '../data/fixtures';
 import { LISTINGS } from '../data/catalog';
 import { ApiError } from './errors';
+import { addDaysISO, todayISO } from '../domain/dates';
 
 const sleep = (ms) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
 const clone = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
@@ -73,6 +74,22 @@ export function createMockRepository({ latencyMs = 0, failLoad = false } = {}) {
         return issue(email, displayName || '');
       },
       logout() { session = null; },
+    },
+    catalog: {
+      /**
+       * Synthetic calendar: 7 days from tomorrow, 5 units a day, the third day full, priced at the listing's price.
+       * The mock checkout is a local simulation, so these counts do not go down after a demo booking.
+       */
+      async availability(itemId, { from = '', to = '' } = {}) {
+        await sleep(latencyMs);
+        const item = LISTINGS.find((l) => String(l.id) === String(itemId));
+        if (!item) throw new ApiError({ code: 'NOT_FOUND', message: 'item not found or not bookable', status: 404 });
+        const start = addDaysISO(todayISO(), 1);
+        return Array.from({ length: 7 }, (_, i) => {
+          const remaining = i === 2 ? 0 : 5;
+          return { date: addDaysISO(start, i), remaining, available: remaining > 0, price: item.price };
+        }).filter((d) => (!from || d.date >= from) && (!to || d.date <= to));
+      },
     },
     checkout: {
       supported: false,

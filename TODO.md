@@ -28,7 +28,7 @@
 - [x] Booking engine and availability locking: row lock + DB CHECK against overselling, 15-minute holds, worker releases expired holds (also in Docker Compose), late payments flagged for staff, only APPROVED partners can sell.
 - [x] Public per-date availability API: `GET /catalog/items/{id}/availability`.
 - [x] Flutter: date and quantity picker on the availability API (sold-out days shown, quantity capped by remaining units and 20).
-- [ ] Web prototype: same date and quantity picker (still books the next available date, 1 unit).
+- [x] Web prototype: same date and quantity picker (sold-out days disabled, quantity capped, 409 shown as sold out).
 - [ ] Payment adapters: Stripe and PromptPay with verified webhooks.
 - [ ] Wallet, coin, rewards, affiliate, commissions, and promotions.
 - [ ] Chat, notifications, document storage, maps, live tracking, and AI adapters.

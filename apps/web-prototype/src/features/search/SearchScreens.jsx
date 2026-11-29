@@ -1,5 +1,7 @@
 import { Car, Clock, Coffee, MapPin, Search, SlidersHorizontal, UtensilsCrossed, Waves, Wifi } from 'lucide-react';
+import { useState } from 'react';
 import { Chip, PrimaryButton, RatingStars, TopBar } from '../../components/ui';
+import { AvailabilityPicker } from './AvailabilityPicker';
 import { TYPE_GRADIENT, TYPE_ICON, TYPE_LABEL } from '../../ui/typeMeta';
 
 export function SearchScreen({ query, setQuery, category, setCategory, results, onSelect }) {
@@ -43,7 +45,12 @@ export function SearchScreen({ query, setQuery, category, setCategory, results, 
   );
 }
 
-export function ListingDetailScreen({ item, onBack, onBook }) {
+/**
+ * `loadAvailability` (optional) returns the item's days; with it the customer must pick a date and quantity, and
+ * `onBook({ serviceDate, quantity, unitPrice })` receives the choice. Without it (local demo items) `onBook()` is called as before.
+ */
+export function ListingDetailScreen({ item, onBack, onBook, loadAvailability }) {
+  const [choice, setChoice] = useState(null);
   if (!item) return null;
   const Icon = TYPE_ICON[item.type];
   const amenities = item.type === 'hotel'
@@ -83,6 +90,7 @@ export function ListingDetailScreen({ item, onBack, onBook }) {
               );
             })}
           </div>
+          {loadAvailability && <AvailabilityPicker load={loadAvailability} onChange={setChoice} />}
         </div>
       </div>
       <div style={{ padding: '16px 20px', borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0 }}>
@@ -90,7 +98,10 @@ export function ListingDetailScreen({ item, onBack, onBook }) {
           <p style={{ fontSize: 11, color: 'var(--ink-soft)' }}>เริ่มต้น</p>
           <p className="font-display" style={{ fontSize: 19, fontWeight: 700, color: 'var(--pine)' }}>฿{item.price.toLocaleString()}</p>
         </div>
-        <div style={{ flex: 1 }}><PrimaryButton onClick={onBook}>จองเลย</PrimaryButton></div>
+        <div style={{ flex: 1 }}>
+          <PrimaryButton disabled={!!loadAvailability && !choice}
+            onClick={() => (loadAvailability ? choice && onBook({ serviceDate: choice.day.date, quantity: choice.quantity, unitPrice: choice.day.price }) : onBook())}>จองเลย</PrimaryButton>
+        </div>
       </div>
     </div>
   );

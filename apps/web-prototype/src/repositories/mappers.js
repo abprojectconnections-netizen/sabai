@@ -42,3 +42,9 @@ export function toListing(i) {
     rating: 0, reviews: 0, price: num(i.from_price), serviceDate: i.next_available_date || '',
   };
 }
+
+/** Availability day row -> picker shape. A negative or missing remaining count is treated as sold out. */
+export function toAvailabilityDay(d) {
+  const remaining = Number(d.remaining);
+  return { date: String(d.date || ''), remaining: remaining > 0 ? Math.floor(remaining) : 0, available: remaining > 0, price: num(d.price) };
+}

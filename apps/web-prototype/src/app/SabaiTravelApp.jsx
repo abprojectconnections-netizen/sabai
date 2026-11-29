@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useCallback, useState, useRef, useEffect } from 'react';
 import { Wifi } from 'lucide-react';
 import { TabBar, Toast } from '../components/ui';
 import { DESTINATIONS } from '../data/catalog';
@@ -276,8 +276,12 @@ export default function SabaiTravelApp({ repo, snapshot }) {
   });
 
   const handleSelectListing = (item) => { setSelectedListing(item); push('listing-detail'); };
-  const handleBookListing = () => {
-    setBookingItem({ title: selectedListing.name, subtitle: selectedListing.location, price: selectedListing.price, type: selectedListing.type, inventoryItemId: selectedListing.inventoryItemId, serviceDate: selectedListing.serviceDate });
+  // Stable per item so the picker loads once per visit (it reloads when the screen is opened again).
+  const selectedItemId = selectedListing ? String(selectedListing.inventoryItemId || selectedListing.id) : '';
+  const loadAvailability = useCallback(() => repo.catalog.availability(selectedItemId), [repo, selectedItemId]);
+  const handleBookListing = ({ serviceDate, quantity, unitPrice }) => {
+    // `price` is the display estimate (unit price x quantity, no fee); with a real backend the server's total is final.
+    setBookingItem({ title: selectedListing.name, subtitle: selectedListing.location, price: unitPrice * quantity, unitPrice, quantity, type: selectedListing.type, inventoryItemId: selectedListing.inventoryItemId, serviceDate });
     push('booking');
   };
   const handleQuickAction = (label) => { setSearchCategory(label); setSearchQuery(''); push('search'); };
@@ -292,7 +296,7 @@ export default function SabaiTravelApp({ repo, snapshot }) {
     setPaymentError('');
     setProcessingPayment(true);
     try {
-      const r = await repo.checkout.pay({ inventoryItemId: bookingItem.inventoryItemId, serviceDate: bookingItem.serviceDate, quantity: 1, method: API_PAYMENT_METHOD[paymentMethod] });
+      const r = await repo.checkout.pay({ inventoryItemId: bookingItem.inventoryItemId, serviceDate: bookingItem.serviceDate, quantity: bookingItem.quantity || 1, method: API_PAYMENT_METHOD[paymentMethod] });
       applyAccount(await repo.loadAccountSnapshot());
       if (r.status === 'PENDING_PAYMENT') {
         setPaymentError('ยังไม่ได้รับการยืนยันการชำระเงินจากผู้ให้บริการ ตรวจสอบสถานะได้ที่ "การจองของฉัน" (การจองจะถูกกันไว้ชั่วคราวตามเวลาที่กำหนด)');
@@ -394,7 +398,7 @@ export default function SabaiTravelApp({ repo, snapshot }) {
   } else if (screen === 'search') {
     content = <SearchScreen query={searchQuery} setQuery={setSearchQuery} category={searchCategory} setCategory={setSearchCategory} results={filteredListings} onSelect={handleSelectListing} />;
   } else if (screen === 'listing-detail') {
-    content = <ListingDetailScreen item={selectedListing} onBack={pop} onBook={handleBookListing} />;
+    content = <ListingDetailScreen item={selectedListing} onBack={pop} onBook={handleBookListing} loadAvailability={loadAvailability} />;
   } else if (screen === 'ai') {
     content = (
       <AiPlannerScreen
