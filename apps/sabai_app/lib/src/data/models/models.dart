@@ -172,6 +172,24 @@ class Wallet {
   final List<WalletTransaction> transactions;
 }
 
+/// What the SERVER says about a booking's payment. Only the server decides: a scan, a timer or a tap never does.
+enum PaymentOutcome { paid, waiting, failed, expired }
+
+PaymentOutcome paymentOutcome(String status, [String paymentStatus = '']) {
+  switch (status) {
+    case 'PAID':
+    case 'CONFIRMED':
+    case 'COMPLETED':
+      return PaymentOutcome.paid;
+    case 'PENDING_PAYMENT':
+      return paymentStatus == 'FAILED' ? PaymentOutcome.failed : PaymentOutcome.waiting;
+    case 'CANCELLED':
+    case 'EXPIRED':
+      return PaymentOutcome.expired;
+  }
+  return PaymentOutcome.failed;
+}
+
 class CheckoutResult {
   const CheckoutResult({
     required this.bookingId,
@@ -180,21 +198,55 @@ class CheckoutResult {
     required this.payableTotal,
     this.qrPayload = '',
     this.paymentStatus = '',
+    this.expiresAt = '',
   });
 
   final String bookingId;
   final String bookingCode;
   final String status;
   final num payableTotal;
+
+  /// PromptPay QR data from the provider (empty for the simulator / mock).
   final String qrPayload;
 
   /// Server payment status (e.g. SUCCEEDED, PENDING, FAILED); empty when the server did not report one.
   final String paymentStatus;
 
-  bool get isPaid => status != 'PENDING_PAYMENT';
+  /// When the payment intent expires (ISO time from the server); empty when unknown.
+  final String expiresAt;
+
+  PaymentOutcome get outcome => paymentOutcome(status, paymentStatus);
+
+  /// Paid according to the server (PAID / CONFIRMED / COMPLETED). A cancelled or expired booking is NOT paid.
+  bool get isPaid => outcome == PaymentOutcome.paid;
 
   /// The provider reported a failure. The booking stays unpaid and its hold expires on its own.
   bool get paymentFailed => paymentStatus == 'FAILED';
+
+  /// Still waiting for the customer to scan and the provider to confirm, with a QR to show.
+  bool get awaitsQrPayment => outcome == PaymentOutcome.waiting && qrPayload.isNotEmpty;
+
+  CheckoutResult withServerStatus(BookingStatusSnapshot s) => CheckoutResult(
+        bookingId: bookingId,
+        bookingCode: s.bookingCode.isEmpty ? bookingCode : s.bookingCode,
+        status: s.status,
+        payableTotal: s.payableTotal,
+        qrPayload: qrPayload,
+        paymentStatus: s.paymentStatus,
+        expiresAt: expiresAt,
+      );
+}
+
+/// GET /bookings/{id} reduced to what the payment wait needs.
+class BookingStatusSnapshot {
+  const BookingStatusSnapshot({required this.status, this.paymentStatus = '', this.bookingCode = '', this.payableTotal = 0});
+
+  final String status;
+  final String paymentStatus;
+  final String bookingCode;
+  final num payableTotal;
+
+  PaymentOutcome get outcome => paymentOutcome(status, paymentStatus);
 }
 
 class RefundResult {

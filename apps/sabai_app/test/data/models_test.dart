@@ -56,4 +56,24 @@ void main() {
     expect(bad.isAvailable, isFalse);
     expect(AvailabilityDay.fromJson({'date': '2030-01-10'}).isAvailable, isFalse);
   });
+  test('payment outcome comes from the server status; cancelled or expired is never paid', () {
+    expect(paymentOutcome('PAID'), PaymentOutcome.paid);
+    expect(paymentOutcome('CONFIRMED'), PaymentOutcome.paid);
+    expect(paymentOutcome('COMPLETED'), PaymentOutcome.paid);
+    expect(paymentOutcome('PENDING_PAYMENT'), PaymentOutcome.waiting);
+    expect(paymentOutcome('PENDING_PAYMENT', 'FAILED'), PaymentOutcome.failed);
+    expect(paymentOutcome('CANCELLED'), PaymentOutcome.expired);
+    expect(paymentOutcome('EXPIRED'), PaymentOutcome.expired);
+    expect(paymentOutcome('SOMETHING_NEW'), PaymentOutcome.failed);
+    for (final st in ['CANCELLED', 'EXPIRED', 'REFUNDED']) {
+      expect(CheckoutResult(bookingId: 'b', bookingCode: 'c', status: st, payableTotal: 1).isPaid, isFalse, reason: st);
+    }
+    const waiting = CheckoutResult(bookingId: 'b', bookingCode: '', status: 'PENDING_PAYMENT', payableTotal: 1, qrPayload: 'QR');
+    expect(waiting.awaitsQrPayment, isTrue);
+    expect(const CheckoutResult(bookingId: 'b', bookingCode: '', status: 'PENDING_PAYMENT', payableTotal: 1).awaitsQrPayment, isFalse);
+    final done = waiting.withServerStatus(const BookingStatusSnapshot(status: 'PAID', bookingCode: 'SB1', payableTotal: 2));
+    expect(done.isPaid, isTrue);
+    expect(done.bookingCode, 'SB1');
+    expect(done.payableTotal, 2);
+  });
 }

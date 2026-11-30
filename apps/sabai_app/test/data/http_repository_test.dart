@@ -100,7 +100,7 @@ void main() {
             return json(201, {'data': {'id': 'bk-1'}});
           case 'POST /payments/intents':
             expect(req.headers['Idempotency-Key'], startsWith('app-pi-'));
-            return json(201, {'data': {'payment_reference': 'pay-1', 'qr_payload': 'QR'}});
+            return json(201, {'data': {'payment_reference': 'pay-1', 'qr_payload': 'QR', 'expires_at': '2030-01-10T10:15:00Z'}});
           case 'POST /dev/payments/simulate':
             return simulator
                 ? json(200, {'data': {}})
@@ -153,6 +153,7 @@ void main() {
       final res = await repo(payClient(log)).pay(inventoryItemId: 'item-1', serviceDate: '2030-01-10');
       expect(res.bookingCode, 'SB-42');
       expect(res.isPaid, isTrue);
+      expect(res.expiresAt, '2030-01-10T10:15:00Z');
       expect(res.payableTotal, 1490);
       expect(log, [
         'POST /bookings',
@@ -232,5 +233,25 @@ void main() {
 
     final bad = repo(MockClient((_) async => json(200, {'data': {'item_id': 'x'}})));
     expect(() => bad.availability('x'), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'BAD_RESPONSE')));
+  });
+  test('bookingStatus reads the caller's booking back with the token', () async {
+    final seen = <String, String?>{};
+    final r = repo(MockClient((req) async {
+      if (req.url.path == '/auth/login') {
+        return json(200, {
+          'data': {'access_token': 'tok', 'token_type': 'Bearer', 'user': {'id': 'u', 'email': 'a@b.c', 'display_name': 'A'}}
+        });
+      }
+      seen[req.url.path] = req.headers['Authorization'];
+      return json(200, {'data': {'id': 'bk 1', 'status': 'PENDING_PAYMENT', 'payment_status': 'PENDING', 'booking_code': 'SB-1', 'payable_total': '2980.00'}});
+    }));
+    await r.login(email: 'a@b.c', password: 'password1');
+    final s = await r.bookingStatus('bk 1');
+    expect(seen, {'/bookings/bk%201': 'Bearer tok'});
+    expect(s.outcome, PaymentOutcome.waiting);
+    expect(s.bookingCode, 'SB-1');
+    expect(s.payableTotal, 2980);
+    final bad = repo(MockClient((_) async => json(200, {'data': {'id': 'x'}})));
+    expect(() => bad.bookingStatus('x'), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'BAD_RESPONSE')));
   });
 }

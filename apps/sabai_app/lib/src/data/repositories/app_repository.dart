@@ -38,6 +38,9 @@ abstract class AppRepository {
 
   /// Create the booking, open a payment intent and wait for the SERVER to report the result.
   /// The client sends ids, a date, a quantity and a method only: price and totals come from the server.
+  /// The server's current status of one of the caller's bookings (polled while a PromptPay QR waits).
+  Future<BookingStatusSnapshot> bookingStatus(String bookingId);
+
   Future<CheckoutResult> pay({
     required String inventoryItemId,
     required String serviceDate,

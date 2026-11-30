@@ -274,6 +274,21 @@ class HttpRepository implements AppRepository {
       payableTotal: parseAmount(detail['payable_total']),
       qrPayload: (intent['qr_payload'] ?? '').toString(),
       paymentStatus: (detail['payment_status'] ?? '').toString(),
+      expiresAt: (intent['expires_at'] ?? '').toString(),
+    );
+  }
+
+  @override
+  Future<BookingStatusSnapshot> bookingStatus(String bookingId) async {
+    final d = await _request('/bookings/${Uri.encodeComponent(bookingId)}', auth: true);
+    if (d is! Map<String, dynamic> || d['status'] is! String) {
+      throw const ApiError(code: 'BAD_RESPONSE', message: 'booking detail is invalid');
+    }
+    return BookingStatusSnapshot(
+      status: d['status'] as String,
+      paymentStatus: (d['payment_status'] ?? '').toString(),
+      bookingCode: (d['booking_code'] ?? '').toString(),
+      payableTotal: parseAmount(d['payable_total']),
     );
   }
 
