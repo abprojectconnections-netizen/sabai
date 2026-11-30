@@ -31,7 +31,8 @@
 - [x] Web prototype: same date and quantity picker (sold-out days disabled, quantity capped, 409 shown as sold out).
 - [x] Stripe sandbox adapter (test mode, outside production): PromptPay QR, refunds, signed webhooks (`Stripe-Signature`), start-up checks.
 - [x] Async PSP refunds: PROCESSING until the signed `refund.updated`/`refund.failed`; failed refunds go back to APPROVED and staff retry via `/portal/refunds/{id}/execute`.
-- [ ] Payments still open: card collection with Stripe's client SDK in the apps, QR rendering, live PSP decision (design 0004 row 14).
+- [x] Web prototype: PromptPay QR screen that waits for the server's PAID status.
+- [ ] Payments still open: PromptPay QR screen in Flutter, card collection with Stripe's client SDK in the apps, live PSP decision (design 0004 row 14).
 - [ ] Wallet, coin, rewards, affiliate, commissions, and promotions.
 - [ ] Chat, notifications, document storage, maps, live tracking, and AI adapters.
 - [ ] Admin operational flows, monitoring, backups, security tests, and deployment runbooks.
