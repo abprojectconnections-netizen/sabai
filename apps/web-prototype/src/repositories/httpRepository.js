@@ -156,7 +156,13 @@ export function createHttpRepository({ baseUrl, mode, fetchImpl, timeoutMs = 100
           if (i < pollTries - 1) await wait(pollMs);
         }
         attemptKeys.delete(attempt);
-        return { bookingId: b.id, bookingCode: detail.booking_code, status: detail.status, payableTotal: Number(detail.payable_total) || 0, qrPayload: intent.qr_payload || '' };
+        return { bookingId: b.id, bookingCode: detail.booking_code, status: detail.status, payableTotal: Number(detail.payable_total) || 0, qrPayload: intent.qr_payload || '', expiresAt: intent.expires_at || '' };
+      },
+      /** The server's current view of one booking, for the "waiting for payment" screen. Read-only. */
+      async status(bookingId) {
+        const d = await request(`/bookings/${encodeURIComponent(bookingId)}`, { auth: true });
+        if (!d || typeof d.status !== 'string') throw new ApiError({ code: 'BAD_RESPONSE', message: 'booking detail is invalid' });
+        return { status: d.status, paymentStatus: d.payment_status || '', bookingCode: d.booking_code || '', payableTotal: Number(d.payable_total) || 0 };
       },
     },
     refunds: {

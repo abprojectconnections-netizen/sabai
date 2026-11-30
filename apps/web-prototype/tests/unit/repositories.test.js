@@ -176,7 +176,7 @@ describe('http repository (contract tests with a fake fetch)', () => {
   it('checks out through the server: sends ids only, uses idempotency keys, returns the server total', async () => {
     const f = checkoutFetch();
     const r = await checkoutRepo(f).checkout.pay({ inventoryItemId: 'i1', serviceDate: '2026-12-01', method: 'PROMPTPAY_QR' });
-    expect(r).toEqual({ bookingId: 'bk1', bookingCode: 'SB1', status: 'CONFIRMED', payableTotal: 1950, qrPayload: 'QR' });
+    expect(r).toEqual({ bookingId: 'bk1', bookingCode: 'SB1', status: 'CONFIRMED', payableTotal: 1950, qrPayload: 'QR', expiresAt: '' });
     const [bk, pi] = f.seen;
     expect(JSON.parse(bk.init.body)).toEqual({ items: [{ inventory_item_id: 'i1', service_date: '2026-12-01', quantity: 1 }] });
     expect(JSON.parse(pi.init.body)).toEqual({ booking_id: 'bk1', method: 'PROMPTPAY_QR' });
@@ -400,5 +400,29 @@ describe('catalog availability and sold-out checkout', () => {
     const repo = createMockRepository();
     delete repo.catalog;
     expect(() => assertRepository(repo)).toThrow(/catalog\.availability/);
+  });
+});
+
+describe('checkout waiting for a real provider', () => {
+  it('http: pay returns the QR and expiry; status reads the booking back', async () => {
+    const f = (url) => {
+      const path = new URL(url).pathname;
+      if (path === '/bookings') return json(201, { data: { id: 'bk1' }, request_id: 'r' });
+      if (path === '/payments/intents') return json(201, { data: { payment_reference: 'PAY1', qr_payload: '000201QR', expires_at: '2030-01-10T10:15:00Z' }, request_id: 'r' });
+      if (path === '/dev/payments/simulate') return json(404, { error: { code: 'NOT_FOUND', message: 'x' }, request_id: 'r' });
+      return json(200, { data: { id: 'bk1', booking_code: 'SB9', status: 'PENDING_PAYMENT', payment_status: 'PENDING', payable_total: '2980.00' }, request_id: 'r' });
+    };
+    const repo = createHttpRepository({ baseUrl: 'https://api.test', mode: 'beta', fetchImpl: f, sleepImpl: async () => {}, pollTries: 1 });
+    const r = await repo.checkout.pay({ inventoryItemId: 'i1', serviceDate: '2030-01-10', quantity: 2 });
+    expect(r).toMatchObject({ bookingId: 'bk1', status: 'PENDING_PAYMENT', qrPayload: '000201QR', expiresAt: '2030-01-10T10:15:00Z', payableTotal: 2980 });
+    expect(await repo.checkout.status('bk1')).toEqual({ status: 'PENDING_PAYMENT', paymentStatus: 'PENDING', bookingCode: 'SB9', payableTotal: 2980 });
+    const bad = createHttpRepository({ baseUrl: 'https://api.test', mode: 'beta', fetchImpl: () => json(200, { data: {}, request_id: 'r' }) });
+    await expect(bad.checkout.status('x')).rejects.toMatchObject({ code: 'BAD_RESPONSE' });
+  });
+  it('the contract requires checkout.status when real checkout is supported', () => {
+    const repo = createHttpRepository({ baseUrl: 'https://api.test', mode: 'beta', fetchImpl: () => json(200, {}) });
+    delete repo.checkout.status;
+    expect(() => assertRepository(repo)).toThrow(/checkout\.status/);
+    expect(() => assertRepository(createMockRepository())).not.toThrow(); // local simulation: not needed
   });
 });

@@ -29,7 +29,7 @@
  * @property {{ availability(itemId: string, window?: { from?: string, to?: string }): Promise<Array<{ date: string, remaining: number, available: boolean, price: number }>> }} catalog
  *   Remaining units and unit price per service date (public, read-only, date order; sold-out days included with remaining 0).
  *   A snapshot only: the booking request stays the authority. BETA/PRODUCTION: GET /catalog/items/{id}/availability.
- * @property {{ supported: boolean, pay(input: { inventoryItemId: string, serviceDate: string, quantity?: number, method: 'PROMPTPAY_QR'|'CARD' }): Promise<{ bookingId: string, bookingCode: string, status: string, payableTotal: number, qrPayload: string }> }} checkout
+ * @property {{ supported: boolean, pay(input: { inventoryItemId: string, serviceDate: string, quantity?: number, method: 'PROMPTPAY_QR'|'CARD' }): Promise<{ bookingId: string, bookingCode: string, status: string, payableTotal: number, qrPayload: string, expiresAt: string }>, status?(bookingId: string): Promise<{ status: string, paymentStatus: string, bookingCode: string, payableTotal: number }> }} checkout
  *   Real checkout: create booking -> payment intent -> (development only) simulated provider event -> wait for the server's status.
  *   `supported` is false for the mock repository, whose checkout stays a local simulation.
  * @property {{ request(input: { bookingId: string, method?: 'ORIGINAL_METHOD'|'SABAI_WALLET' }): Promise<{ id: string, status: string, calculatedAmount: number, autoApproved: boolean }> }} refunds
@@ -76,6 +76,7 @@ export function assertRepository(repo) {
   ['login', 'register', 'logout'].forEach((m) => { if (!repo || !repo.auth || typeof repo.auth[m] !== 'function') missing.push(`auth.${m}`); });
   if (!repo || !repo.catalog || typeof repo.catalog.availability !== 'function') missing.push('catalog.availability');
   if (!repo || !repo.checkout || typeof repo.checkout.pay !== 'function' || typeof repo.checkout.supported !== 'boolean') missing.push('checkout');
+  else if (repo.checkout.supported && typeof repo.checkout.status !== 'function') missing.push('checkout.status');
   if (!repo || !repo.refunds || typeof repo.refunds.request !== 'function') missing.push('refunds.request');
   ['list', 'create', 'get', 'update', 'remove', 'addActivity', 'removeActivity'].forEach((m) => { if (!repo || !repo.trips || typeof repo.trips[m] !== 'function') missing.push(`trips.${m}`); });
   if (missing.length) throw new Error(`Repository is missing: ${missing.join(', ')}`);

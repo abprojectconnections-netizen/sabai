@@ -8,6 +8,7 @@ import { buildItinerary } from '../domain/itinerary';
 import { describeApiErrorTh } from '../repositories/errors';
 import { LoginScreen, RegisterScreen } from '../features/auth/AuthScreens';
 import { BookingScreen, ConfirmationScreen, PaymentScreen } from '../features/booking/CheckoutScreens';
+import { PromptPayScreen } from '../features/booking/PromptPayScreen';
 import { BookingDetailScreen, BookingsScreen, CancelBookingScreen } from '../features/booking/MyBookingsScreens';
 import { CommunityScreen, CommunitySheet, CreatePostScreen, GroupDetailScreen, MemberScreen, PostDetailScreen } from '../features/community/CommunityScreens';
 import { useCommunity } from '../features/community/useCommunity';
@@ -56,6 +57,7 @@ export default function SabaiTravelApp({ repo, snapshot }) {
   const [paymentMethod, setPaymentMethod] = useState('promptpay');
   const [processingPayment, setProcessingPayment] = useState(false);
   const [bookingNumber, setBookingNumber] = useState('');
+  const [pendingPayment, setPendingPayment] = useState(null); // { bookingId, qrPayload, payableTotal, expiresAt } while a PromptPay QR waits
 
   const [registerForm, setRegisterForm] = useState({
     firstName: '', lastName: '', email: '', phone: '', password: '', confirmPassword: '',
@@ -299,6 +301,12 @@ export default function SabaiTravelApp({ repo, snapshot }) {
       const r = await repo.checkout.pay({ inventoryItemId: bookingItem.inventoryItemId, serviceDate: bookingItem.serviceDate, quantity: bookingItem.quantity || 1, method: API_PAYMENT_METHOD[paymentMethod] });
       applyAccount(await repo.loadAccountSnapshot());
       if (r.status === 'PENDING_PAYMENT') {
+        if (r.qrPayload) {
+          // A real provider (e.g. Stripe sandbox): the customer scans, the server confirms by webhook, this screen waits for it.
+          setPendingPayment({ bookingId: r.bookingId, qrPayload: r.qrPayload, payableTotal: r.payableTotal, expiresAt: r.expiresAt });
+          push('promptpay');
+          return;
+        }
         setPaymentError('ยังไม่ได้รับการยืนยันการชำระเงินจากผู้ให้บริการ ตรวจสอบสถานะได้ที่ "การจองของฉัน" (การจองจะถูกกันไว้ชั่วคราวตามเวลาที่กำหนด)');
         return;
       }
@@ -310,6 +318,14 @@ export default function SabaiTravelApp({ repo, snapshot }) {
       setProcessingPayment(false);
     }
   };
+  const checkPayment = useCallback((bookingId) => repo.checkout.status(bookingId), [repo]);
+  const handlePromptPayPaid = useCallback(async (bookingCode) => {
+    setBookingNumber(bookingCode);
+    setPendingPayment(null);
+    // the waiting screen is replaced by the confirmation (back must not return to a used QR)
+    setStack((prev) => [...prev.slice(0, -1), 'confirmation']);
+    try { applyAccount(await repo.loadAccountSnapshot()); } catch { /* the booking list refreshes on next visit */ }
+  }, [repo]);
   const handleConfirmPayment = () => {
     if (repo.checkout.supported) { handleRealPayment(); return; }
     const total = payableTotal(bookingItem.price);
@@ -434,6 +450,8 @@ export default function SabaiTravelApp({ repo, snapshot }) {
     content = <BookingScreen item={bookingItem} onBack={pop} onPay={() => push('payment')} />;
   } else if (screen === 'payment') {
     content = <PaymentScreen total={bookingItem ? payableTotal(bookingItem.price) : 0} method={paymentMethod} setMethod={(m) => { setPaymentMethod(m); setPaymentError(''); }} error={paymentError} onBack={pop} onConfirm={handleConfirmPayment} processing={processingPayment} walletBalance={walletBalance} />;
+  } else if (screen === 'promptpay' && pendingPayment) {
+    content = <PromptPayScreen pending={pendingPayment} check={checkPayment} onPaid={handlePromptPayPaid} onBack={pop} />;
   } else if (screen === 'confirmation') {
     content = <ConfirmationScreen bookingNumber={bookingNumber} item={bookingItem} onHome={handleBackToHome} onViewBookings={() => { setStack(['profile', 'bookings']); setBookingItem(null); }} onViewCalendar={() => { hub.openCalendar(bookingItem.plan.startDate); setStack(['trips']); setBookingItem(null); }} />;
   }
