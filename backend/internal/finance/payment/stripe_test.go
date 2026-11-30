@@ -133,7 +133,11 @@ func TestCreateChargeErrors(t *testing.T) {
 func TestQRForAndRefund(t *testing.T) {
 	s, seen := fakeStripe(t, func(r seenReq) (int, any) {
 		if r.path == "/v1/refunds" {
-			return 200, map[string]any{"id": "re_1", "status": "pending"}
+			status := "pending"
+			if r.form.Get("amount") == "100" {
+				status = "succeeded"
+			}
+			return 200, map[string]any{"id": "re_1", "status": status}
 		}
 		return 200, promptPayIntent("pi_9")
 	})
@@ -142,8 +146,11 @@ func TestQRForAndRefund(t *testing.T) {
 		t.Fatalf("qr=%q err=%v seen=%+v", qr, err, (*seen)[0])
 	}
 	ref, err := s.Refund(context.Background(), RefundRequest{PaymentReference: "PAY-9", ProviderIntentID: "pi_9", Amount: 50000, Key: "refund:r1:1"})
-	if err != nil || ref != "re_1" {
-		t.Fatalf("ref=%q err=%v", ref, err)
+	if err != nil || ref.Reference != "re_1" || !ref.Pending {
+		t.Fatalf("a pending Stripe refund must be reported as pending: ref=%+v err=%v", ref, err)
+	}
+	if done, err := s.Refund(context.Background(), RefundRequest{ProviderIntentID: "pi_9", Amount: 100, Key: "k2"}); err != nil || done.Pending {
+		t.Fatalf("a succeeded refund is final: %+v %v", done, err)
 	}
 	r := (*seen)[1]
 	if r.idem != "refund:r1:1" || r.form.Get("payment_intent") != "pi_9" || r.form.Get("amount") != "50000" {
@@ -228,5 +235,38 @@ func TestVerifyAndParseMapsEventTypes(t *testing.T) {
 	junk := []byte(`{"type":"x"}`)
 	if _, err := s.VerifyAndParse(SignStripeEvent(testWhsec, junk, now), junk); err == nil || errors.Is(err, ErrBadSignature) {
 		t.Errorf("signed but malformed body: %v", err)
+	}
+}
+
+func refundEvent(t *testing.T, typ, status string, amount int64) []byte {
+	t.Helper()
+	b, _ := json.Marshal(map[string]any{"id": "evt_r", "type": typ, "data": map[string]any{"object": map[string]any{
+		"object": "refund", "id": "re_42", "status": status, "amount": amount, "currency": "thb", "payment_intent": "pi_1",
+		"metadata": map[string]string{"payment_reference": "PAY-1"}}}})
+	return b
+}
+
+func TestVerifyAndParseMapsRefundEventsByStatus(t *testing.T) {
+	s := Stripe{WebhookSecret: testWhsec}
+	cases := []struct{ typ, status, want string }{
+		{"refund.updated", "succeeded", "REFUND_SUCCEEDED"},
+		{"refund.created", "succeeded", "REFUND_SUCCEEDED"},
+		{"refund.updated", "pending", "REFUND_PENDING"},
+		{"refund.updated", "requires_action", "REFUND_PENDING"},
+		{"refund.updated", "failed", "REFUND_FAILED"},
+		{"refund.updated", "canceled", "REFUND_FAILED"},
+		{"refund.failed", "failed", "REFUND_FAILED"},
+	}
+	for _, c := range cases {
+		body := refundEvent(t, c.typ, c.status, 50000)
+		ev, err := s.VerifyAndParse(SignStripeEvent(testWhsec, body, time.Now()), body)
+		if err != nil || ev.Type != c.want || ev.RefundReference != "re_42" || ev.Amount != 50000 || ev.PaymentReference != "PAY-1" {
+			t.Errorf("%s/%s: ev=%+v err=%v, want %s", c.typ, c.status, ev, err, c.want)
+		}
+	}
+	// a refund.* type whose object is not a refund is not trusted as one
+	b, _ := json.Marshal(map[string]any{"id": "evt_x", "type": "refund.updated", "data": map[string]any{"object": map[string]any{"object": "charge", "id": "ch_1", "status": "succeeded"}}})
+	if ev, _ := s.VerifyAndParse(SignStripeEvent(testWhsec, b, time.Now()), b); ev.Type != "refund.updated" || ev.RefundReference != "" {
+		t.Errorf("non-refund object: %+v", ev)
 	}
 }

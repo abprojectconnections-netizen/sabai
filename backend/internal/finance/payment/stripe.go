@@ -203,9 +203,12 @@ func (s Stripe) QRFor(ctx context.Context, providerIntentID string) (string, err
 
 // Refund refunds `amount` of the PaymentIntent. The key is sent as Stripe's Idempotency-Key, so a retry of the same
 // refund attempt is answered with the first result instead of refunding twice.
-func (s Stripe) Refund(ctx context.Context, r RefundRequest) (string, error) {
+//
+// Stripe refunds some methods asynchronously (PromptPay: the customer may be asked for a bank account), so anything but
+// "succeeded" is returned as Pending and settled later by the refund.updated / refund.failed webhook.
+func (s Stripe) Refund(ctx context.Context, r RefundRequest) (RefundResult, error) {
 	if r.ProviderIntentID == "" {
-		return "", errors.New("stripe: refund needs the provider intent id")
+		return RefundResult{}, errors.New("stripe: refund needs the provider intent id")
 	}
 	f := url.Values{}
 	f.Set("payment_intent", r.ProviderIntentID)
@@ -216,12 +219,12 @@ func (s Stripe) Refund(ctx context.Context, r RefundRequest) (string, error) {
 		Status string `json:"status"`
 	}
 	if err := s.call(ctx, http.MethodPost, "/v1/refunds", f, r.Key, &out); err != nil {
-		return "", err
+		return RefundResult{}, err
 	}
 	if out.ID == "" || out.Status == "failed" || out.Status == "canceled" {
-		return "", fmt.Errorf("stripe: refund not accepted (status %q)", out.Status)
+		return RefundResult{}, fmt.Errorf("stripe: refund not accepted (status %q)", out.Status)
 	}
-	return out.ID, nil
+	return RefundResult{Reference: out.ID, Pending: out.Status != "succeeded"}, nil
 }
 
 func (Stripe) Payout(context.Context, string, money.Amount, string) (string, error) {
@@ -230,7 +233,8 @@ func (Stripe) Payout(context.Context, string, money.Amount, string) (string, err
 
 // VerifyAndParse checks Stripe-Signature ("t=<unix>,v1=<hex>[,v1=...]"): HMAC-SHA256 over "<t>.<raw body>" with the
 // endpoint's whsec_ secret, compared in constant time, timestamp within StripeTolerance. Only then is the body parsed.
-// payment_intent.succeeded -> CHARGE_SUCCEEDED (amount_received), payment_intent.payment_failed -> CHARGE_FAILED;
+// payment_intent.succeeded -> CHARGE_SUCCEEDED (amount_received), payment_intent.payment_failed -> CHARGE_FAILED,
+// refund.created/updated/failed -> REFUND_SUCCEEDED | REFUND_FAILED | REFUND_PENDING by the refund's status (amount, id);
 // any other event type is returned as-is, and the service rejects it as unknown.
 func (s Stripe) VerifyAndParse(signature string, body []byte) (Event, error) {
 	if s.WebhookSecret == "" || signature == "" {
@@ -282,6 +286,9 @@ func (s Stripe) VerifyAndParse(signature string, body []byte) (Event, error) {
 		Data struct {
 			Object struct {
 				Object         string            `json:"object"`
+				ID             string            `json:"id"`
+				Status         string            `json:"status"`
+				Amount         int64             `json:"amount"`
 				AmountReceived int64             `json:"amount_received"`
 				Currency       string            `json:"currency"`
 				Metadata       map[string]string `json:"metadata"`
@@ -302,6 +309,19 @@ func (s Stripe) VerifyAndParse(signature string, body []byte) (Event, error) {
 		ev.Type, ev.Amount = "CHARGE_SUCCEEDED", money.Amount(obj.AmountReceived)
 	case "payment_intent.payment_failed":
 		ev.Type = "CHARGE_FAILED"
+	case "refund.created", "refund.updated", "refund.failed":
+		if obj.Object != "refund" {
+			break
+		}
+		ev.RefundReference, ev.Amount = obj.ID, money.Amount(obj.Amount)
+		switch {
+		case e.Type == "refund.failed" || obj.Status == "failed" || obj.Status == "canceled":
+			ev.Type = "REFUND_FAILED"
+		case obj.Status == "succeeded":
+			ev.Type = "REFUND_SUCCEEDED"
+		default:
+			ev.Type = "REFUND_PENDING"
+		}
 	}
 	return ev, nil
 }

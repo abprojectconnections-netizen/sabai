@@ -357,12 +357,14 @@ func (s *Service) Execute(ctx context.Context, refundID string) error {
 	txID := uuid.NewString()
 	var pspRef sql.NullString
 	var ledgerID sql.NullString
+	pending := false
 	if method == "ORIGINAL_METHOD" {
 		r, err := s.provider.Refund(ctx, payment.RefundRequest{PaymentReference: ref, ProviderIntentID: pspIntent.String, Amount: amount, Key: key})
 		if err != nil {
 			return err
 		}
-		pspRef = sql.NullString{String: r, Valid: true}
+		pspRef = sql.NullString{String: r.Reference, Valid: true}
+		pending = r.Pending
 	} else {
 		e, err := wallet.Post(ctx, tx, userID, "REFUND_CREDIT", "REFUND", refundID, amount, key, "")
 		if err != nil {
@@ -370,10 +372,34 @@ func (s *Service) Execute(ctx context.Context, refundID string) error {
 		}
 		ledgerID = sql.NullString{String: e.ID, Valid: true}
 	}
+	txStatus := "COMPLETED"
+	if pending {
+		// The PSP accepted the refund but settles it later (Stripe PromptPay): nothing counts as refunded until its webhook.
+		txStatus = "PROCESSING"
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO refund_transactions (id, created_at, updated_at, refund_request_id, attempt_no, destination, amount, currency_code, status, psp_reference, wallet_ledger_entry_id, idempotency_key)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 'THB', 'COMPLETED', ?, ?, ?)`, txID, now, now, refundID, attempt, method, amount.String(), pspRef, ledgerID, key); err != nil {
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'THB', ?, ?, ?, ?)`, txID, now, now, refundID, attempt, method, amount.String(), txStatus, pspRef, ledgerID, key); err != nil {
 		return err
 	}
+	if pending {
+		if _, err := tx.ExecContext(ctx, "UPDATE refund_requests SET status = 'PROCESSING', psp_refund_status = 'PENDING', updated_at = ? WHERE id = ?", now, refundID); err != nil {
+			return err
+		}
+		if err := faudit.Append(ctx, tx, faudit.Entry{ActorType: "SYSTEM", EntityType: "refund_request", EntityID: refundID, Action: "refund.psp_pending",
+			Changes: map[string]any{"amount": amount.String(), "attempt": attempt, "psp_reference": pspRef.String}, ReferenceID: key}); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	if err := s.complete(ctx, tx, refundID, paymentID, bookingID, method, amount, attempt, key, now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// complete books a refund that has reached the customer: payment refunded amount, request COMPLETED, and when the
+// payment is fully refunded the booking is cancelled and its units go back on sale. Runs inside the caller's tx.
+func (s *Service) complete(ctx context.Context, tx *sql.Tx, refundID, paymentID, bookingID, method string, amount money.Amount, attempt int, key string, now time.Time) error {
 	if _, err := tx.ExecContext(ctx, "UPDATE payments SET refunded_amount = refunded_amount + ?, updated_at = ? WHERE id = ?", amount.String(), now, paymentID); err != nil {
 		return err
 	}
@@ -410,7 +436,81 @@ func (s *Service) Execute(ctx context.Context, refundID string) error {
 		Changes: map[string]any{"amount": amount.String(), "destination": method, "attempt": attempt}, ReferenceID: key}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 func isDup(err error) bool { return dberr.IsDuplicate(err) }
+
+// ApplyRefundEvent settles a refund the PSP reported as pending (payment.RefundEventHandler). It runs inside the
+// webhook's transaction, so the event row and its effect commit together. The refund is found by the PSP refund id.
+//   - REFUND_SUCCEEDED: the transaction becomes COMPLETED and the refund is booked (see complete). The amount must match.
+//   - REFUND_FAILED: the transaction becomes FAILED and the request goes back to APPROVED (psp_refund_status FAILED), so
+//     staff can execute it again; the one-live-disbursement key allows the new attempt only because this one FAILED.
+//   - REFUND_PENDING: still in progress, nothing changes.
+//
+// A refund already final, or one completed synchronously, is ignored as a duplicate.
+func (s *Service) ApplyRefundEvent(ctx context.Context, tx *sql.Tx, provider string, ev payment.Event) (payment.WebhookResult, error) {
+	if ev.RefundReference == "" {
+		return payment.RejectedUnknown, nil
+	}
+	var txID, refundID, paymentID, bookingID, method, txStatus, amt, key string
+	var attempt int
+	err := tx.QueryRowContext(ctx, `SELECT t.id, t.refund_request_id, r.payment_id, r.booking_id, t.destination, t.status, t.amount, t.attempt_no, t.idempotency_key
+		FROM refund_transactions t JOIN refund_requests r ON r.id = t.refund_request_id JOIN payments p ON p.id = r.payment_id
+		WHERE t.psp_reference = ? AND p.provider = ? FOR UPDATE`, ev.RefundReference, provider).
+		Scan(&txID, &refundID, &paymentID, &bookingID, &method, &txStatus, &amt, &attempt, &key)
+	if err == sql.ErrNoRows {
+		return payment.RejectedUnknown, nil
+	} else if err != nil {
+		return payment.Failed, err
+	}
+	if txStatus != "PROCESSING" {
+		return payment.IgnoredDuplicate, nil
+	}
+	amount, _ := money.Parse(amt)
+	now := s.now().UTC()
+	switch ev.Type {
+	case "REFUND_PENDING":
+		return payment.IgnoredDuplicate, nil
+	case "REFUND_SUCCEEDED":
+		if ev.Amount != amount {
+			// never booked: recorded for staff and reconciliation
+			if err := faudit.Append(ctx, tx, faudit.Entry{ActorType: "WEBHOOK", EntityType: "refund_request", EntityID: refundID, Action: "refund.webhook.amount_mismatch",
+				Changes: map[string]any{"expected": amount.String(), "reported": ev.Amount.String()}, ReferenceID: ev.ID}); err != nil {
+				return payment.Failed, err
+			}
+			return payment.RejectedUnknown, nil
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE refund_transactions SET status = 'COMPLETED', updated_at = ? WHERE id = ?", now, txID); err != nil {
+			return payment.Failed, err
+		}
+		if err := s.complete(ctx, tx, refundID, paymentID, bookingID, method, amount, attempt, key, now); err != nil {
+			return payment.Failed, err
+		}
+		return payment.Applied, nil
+	case "REFUND_FAILED":
+		if _, err := tx.ExecContext(ctx, "UPDATE refund_transactions SET status = 'FAILED', updated_at = ? WHERE id = ?", now, txID); err != nil {
+			return payment.Failed, err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE refund_requests SET status = 'APPROVED', psp_refund_status = 'FAILED', updated_at = ? WHERE id = ?", now, refundID); err != nil {
+			return payment.Failed, err
+		}
+		if err := faudit.Append(ctx, tx, faudit.Entry{ActorType: "WEBHOOK", EntityType: "refund_request", EntityID: refundID, Action: "refund.psp_failed",
+			Changes: map[string]any{"amount": amount.String(), "attempt": attempt, "psp_reference": ev.RefundReference}, ReferenceID: ev.ID}); err != nil {
+			return payment.Failed, err
+		}
+		return payment.Applied, nil
+	}
+	return payment.RejectedUnknown, nil
+}
+
+// StatusOf returns a refund request's current status (COMPLETED, or PROCESSING while the PSP settles it, ...).
+func (s *Service) StatusOf(ctx context.Context, refundID string) (string, error) {
+	var st string
+	if err := s.db.QueryRowContext(ctx, "SELECT status FROM refund_requests WHERE id = ?", refundID).Scan(&st); err == sql.ErrNoRows {
+		return "", ErrNotFound
+	} else if err != nil {
+		return "", err
+	}
+	return st, nil
+}

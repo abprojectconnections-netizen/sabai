@@ -80,7 +80,7 @@ The mock provider is the default and needs nothing. To try Stripe's **test mode*
 1. In the Stripe dashboard (test mode), copy a secret key `sk_test_...` (or a restricted key `rk_test_...` with write access to
    PaymentIntents and Refunds).
 2. Forward webhooks to the API with the Stripe CLI and copy the `whsec_...` it prints:
-   `stripe listen --forward-to localhost:8088/api/v1/webhooks/payments --events payment_intent.succeeded,payment_intent.payment_failed`
+   `stripe listen --forward-to localhost:8088/api/v1/webhooks/payments --events payment_intent.succeeded,payment_intent.payment_failed,refund.updated,refund.failed`
 3. In your untracked `config/env/local.env`: `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY=sk_test_...`,
    `STRIPE_WEBHOOK_SECRET=whsec_...`, then restart the API.
 4. Book, create a `PROMPTPAY_QR` intent: the response carries Stripe's QR data. In test mode the PromptPay instructions page
@@ -96,7 +96,10 @@ Rules enforced in code (`safety.Check`, `payment.NewStripeFromEnv`):
 Checked against Stripe's docs (2026-11-29): PromptPay needs the payer's e-mail at confirmation, amounts are in satang
 (THB minimum 10.00), success is `payment_intent.succeeded`, and the QR string is `next_action.promptpay_display_qr_code.data`.
 
-**Known limitation, must be fixed before any live use:** Stripe refunds PromptPay payments **asynchronously** (the customer may
-be e-mailed for a bank account; the outcome arrives as `refund.updated` / `refund.failed`). This system still records a refund
-as `COMPLETED` as soon as Stripe accepts it (`pending`). In test mode refunds succeed, so the sandbox is unaffected.
+Refunds: Stripe refunds PromptPay payments **asynchronously** (the customer may be e-mailed for a bank account). A refund
+Stripe answers as `pending` stays `PROCESSING` (`psp_refund_status = PENDING`) and nothing is booked as refunded until the signed
+`refund.updated` (succeeded) arrives; then the payment's refunded amount, the booking cancellation and the seat release happen.
+`refund.failed` (or status failed/canceled) puts the refund back to `APPROVED` with `psp_refund_status = FAILED` and an audit
+entry; staff pay it out again with `POST /api/v1/portal/refunds/{id}/execute` (new attempt, new idempotency key). Add
+`refund.updated,refund.failed` to the `stripe listen --events` list to test this locally.
 

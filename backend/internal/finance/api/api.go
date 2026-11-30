@@ -10,6 +10,7 @@ import (
 	"github.com/travel-super-app/backend/internal/auth"
 	"github.com/travel-super-app/backend/internal/finance/booking"
 	"github.com/travel-super-app/backend/internal/finance/payment"
+	"github.com/travel-super-app/backend/internal/finance/refund"
 	"github.com/travel-super-app/backend/internal/finance/safety"
 	"github.com/travel-super-app/backend/internal/platform/apiresponse"
 )
@@ -24,6 +25,7 @@ type Deps struct {
 func Register(public, secured *gin.RouterGroup, d Deps) {
 	bs := booking.NewService(d.DB)
 	ps := payment.NewService(d.DB, d.Provider, d.Cfg)
+	ps.Refunds = refund.NewService(d.DB, d.Provider, d.Cfg) // settles REFUND_* webhooks (async PSP refunds)
 	user := auth.RequirePermission("booking.create")
 	secured.POST("/bookings", user, createBooking(bs, d))
 	secured.POST("/payments/intents", user, createIntent(ps))
