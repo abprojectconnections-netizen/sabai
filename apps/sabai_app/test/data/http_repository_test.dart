@@ -234,7 +234,7 @@ void main() {
     final bad = repo(MockClient((_) async => json(200, {'data': {'item_id': 'x'}})));
     expect(() => bad.availability('x'), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'BAD_RESPONSE')));
   });
-  test('bookingStatus reads the caller's booking back with the token', () async {
+  test("bookingStatus reads the caller's booking back with the token", () async {
     final seen = <String, String?>{};
     final r = repo(MockClient((req) async {
       if (req.url.path == '/auth/login') {
