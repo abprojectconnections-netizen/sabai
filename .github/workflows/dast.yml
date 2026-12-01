@@ -54,6 +54,9 @@ jobs:
           echo "== signed-in customer"; python3 scripts/zap-triage.py zap/auth.json; b=$?
           exit $(( a | b ))
         shell: bash {0}
+      - name: stack logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 80 mysql migrate api || true
       - name: API still healthy after the scan
         if: always()
         run: curl -fsS http://127.0.0.1:8082/ready
