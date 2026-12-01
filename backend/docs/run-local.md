@@ -103,3 +103,4 @@ Stripe answers as `pending` stays `PROCESSING` (`psp_refund_status = PENDING`) a
 entry; staff pay it out again with `POST /api/v1/portal/refunds/{id}/execute` (new attempt, new idempotency key). Add
 `refund.updated,refund.failed` to the `stripe listen --events` list to test this locally.
 
+Operating the API (health/readiness, alerts, backups, incidents): see [operations-runbook.md](operations-runbook.md).
