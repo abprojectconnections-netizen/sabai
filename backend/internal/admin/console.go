@@ -2,6 +2,7 @@ package admin
 
 import (
 	"database/sql"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/travel-super-app/backend/internal/auth"
@@ -19,4 +20,7 @@ func RegisterConsoleRoutes(group *gin.RouterGroup, db *sql.DB) {
 	group.GET("/feature-flags", auth.RequirePermission("config.manage"), listFlags(db))
 	group.PATCH("/feature-flags/:key", auth.RequirePermission("config.manage"), setFlag(db))
 	group.GET("/audit-logs", auth.RequirePermission("audit.read"), listAuditLogs(db))
+	// Operations alerts (late payments, stuck or failed PSP refunds, rejected webhooks, unreleased holds): for the people
+	// who act on money (refund.approve, settlement.review) and for auditors. Read-only; ids, amounts and times only.
+	group.GET("/ops/alerts", auth.RequirePermission("refund.approve", "settlement.review", "audit.read"), opsAlerts(db, time.Now))
 }

@@ -129,6 +129,9 @@ abstract class AppRepository {
   /// user.manage, portal.read or audit.read.
   Future<DashboardStats> adminDashboard();
 
+  /// GET /admin/ops/alerts: what needs a human (read-only).
+  Future<OpsAlerts> adminOpsAlerts();
+
   /// user.manage. [query] is a literal e-mail substring; [status] is '' (all), ACTIVE or SUSPENDED.
   Future<AdminUsersPage> adminUsers({String query = '', String status = '', int offset = 0, int limit = 20});
 

@@ -173,3 +173,54 @@ class FeatureFlag {
         updatedBy: j['updated_by']?.toString(),
       );
 }
+
+/// One operational problem from GET /admin/ops/alerts. [items] holds at most 20 rows of ids, amounts (decimal strings)
+/// and times; [count] is the total. [action] is the server's instruction for staff, in Thai.
+class OpsAlert {
+  const OpsAlert({required this.code, required this.severity, required this.count, required this.action, this.items = const []});
+
+  final String code;
+  final String severity; // high | medium
+  final int count;
+  final String action;
+  final List<Map<String, dynamic>> items;
+
+  bool get isOpen => count > 0;
+  bool get isHigh => severity == 'high';
+
+  /// Thai title for a known code; unknown codes (a newer server) still show, under their code.
+  String get titleTh => const {
+        'LATE_PAYMENT_NOT_REFUNDED': 'ชำระเงินหลังหมดเวลา ยังไม่คืนเงิน',
+        'REFUND_STUCK_AT_PSP': 'คืนเงินค้างที่ผู้ให้บริการชำระเงินเกิน 3 วัน',
+        'REFUND_FAILED_AWAITING_RETRY': 'คืนเงินล้มเหลว รอทำรายการใหม่',
+        'WEBHOOKS_REJECTED_24H': 'webhook ถูกปฏิเสธใน 24 ชั่วโมง',
+        'HOLDS_NOT_RELEASED': 'การจองค้างเกินเวลา ยังไม่คืนที่ว่าง',
+      }[code] ??
+      code;
+
+  factory OpsAlert.fromJson(Map<String, dynamic> j) {
+    final c = j['count'];
+    return OpsAlert(
+      code: (j['code'] ?? '').toString(),
+      severity: (j['severity'] ?? 'medium').toString(),
+      count: c is num ? c.toInt() : 0,
+      action: (j['action'] ?? '').toString(),
+      items: [for (final it in (j['items'] as List? ?? const [])) if (it is Map<String, dynamic>) it],
+    );
+  }
+}
+
+class OpsAlerts {
+  const OpsAlerts({required this.alerts, this.generatedAt = ''});
+
+  final List<OpsAlert> alerts;
+  final String generatedAt;
+
+  int get open => alerts.where((a) => a.isOpen).length;
+
+  factory OpsAlerts.fromJson(Map<String, dynamic> j) => OpsAlerts(
+        generatedAt: (j['generated_at'] ?? '').toString(),
+        alerts: [for (final a in (j['alerts'] as List? ?? const [])) if (a is Map<String, dynamic>) OpsAlert.fromJson(a)],
+      );
+}
+

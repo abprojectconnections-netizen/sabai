@@ -21,6 +21,11 @@ class AdminController extends ChangeNotifier {
   bool statsLoading = false;
   String? statsError;
 
+  // Operations alerts
+  OpsAlerts? ops;
+  bool opsLoading = false;
+  String? opsError;
+
   // Users
   List<AdminUser> users = const [];
   int usersTotal = 0;
@@ -60,9 +65,12 @@ class AdminController extends ChangeNotifier {
   }
 
   void reset() {
-    if (stats == null && users.isEmpty && audit.isEmpty && flags.isEmpty && flagsError == null && !statsLoading && !usersLoading && !auditLoading && statsError == null && usersError == null && auditError == null) {
+    if (ops == null && !opsLoading && opsError == null && stats == null && users.isEmpty && audit.isEmpty && flags.isEmpty && flagsError == null && !statsLoading && !usersLoading && !auditLoading && statsError == null && usersError == null && auditError == null) {
       return;
     }
+    ops = null; // another person may sign in on this device next
+    opsLoading = false;
+    opsError = null;
     stats = null;
     statsLoading = false;
     statsError = null;
@@ -96,6 +104,19 @@ class AdminController extends ChangeNotifier {
       statsError = describeApiErrorTh(e);
     }
     statsLoading = false;
+    _notify();
+  }
+
+  Future<void> loadOpsAlerts() async {
+    opsLoading = true;
+    opsError = null;
+    notifyListeners();
+    try {
+      ops = await _repo.adminOpsAlerts();
+    } catch (e) {
+      opsError = describeApiErrorTh(e);
+    }
+    opsLoading = false;
     _notify();
   }
 

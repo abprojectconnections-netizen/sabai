@@ -755,6 +755,21 @@ class MockRepository implements AppRepository {
     );
   }
 
+  /// Demo data: one failed refund waiting for a retry, everything else clear. Same rule as the server
+  /// (refund.approve, settlement.review or audit.read): the auditor may look, the System Admin may not.
+  @override
+  Future<OpsAlerts> adminOpsAlerts() async {
+    _requireSignIn();
+    if (!_account().canViewOpsAlerts) throw const ApiError(code: 'FORBIDDEN', message: 'forbidden', status: 403);
+    const clear = ['LATE_PAYMENT_NOT_REFUNDED', 'REFUND_STUCK_AT_PSP', 'WEBHOOKS_REJECTED_24H', 'HOLDS_NOT_RELEASED'];
+    return OpsAlerts(alerts: [
+      const OpsAlert(code: 'REFUND_FAILED_AWAITING_RETRY', severity: 'high', count: 1,
+          action: 'การคืนเงินล้มเหลวที่ผู้ให้บริการชำระเงิน แก้สาเหตุแล้วกดคืนเงินอีกครั้ง',
+          items: [{'refund_id': 'mock-refund-1', 'booking_id': 'mock-booking-1', 'amount': '1490.00', 'since': '2030-01-10T09:00:00Z'}]),
+      for (final c in clear) OpsAlert(code: c, severity: 'medium', count: 0, action: ''),
+    ]);
+  }
+
   @override
   Future<AdminUsersPage> adminUsers({String query = '', String status = '', int offset = 0, int limit = 20}) async {
     _requireAdmin();

@@ -8,6 +8,7 @@ import '../staff/moderation_screen.dart';
 import 'admin_users_screen.dart';
 import 'audit_screen.dart';
 import 'feature_flags_screen.dart';
+import 'ops_alerts_screen.dart';
 
 /// Landing page of the admin console: live counts from the backend and links to the tools this person may use.
 /// The server checks every request; the links are only shown when /me says the permission is held.
@@ -52,6 +53,15 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
                     _Stats(stats: c.stats!),
                   const SizedBox(height: 16),
                 ],
+                if (account.canViewOpsAlerts)
+                  ListTile(
+                    key: const Key('opsAlertsTile'),
+                    leading: const Icon(Icons.notification_important_outlined),
+                    title: const Text('การแจ้งเตือนการปฏิบัติงาน'),
+                    subtitle: const Text('ชำระเงินล่าช้า คืนเงินค้างหรือล้มเหลว webhook ถูกปฏิเสธ การจองค้าง'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _push(const OpsAlertsScreen()),
+                  ),
                 if (account.canManageUsers)
                   ListTile(
                     key: const Key('usersTile'),

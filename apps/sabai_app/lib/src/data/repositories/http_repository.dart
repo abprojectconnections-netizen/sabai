@@ -494,6 +494,15 @@ class HttpRepository implements AppRepository {
   }
 
   @override
+  Future<OpsAlerts> adminOpsAlerts() async {
+    final r = await _request('/admin/ops/alerts', auth: true);
+    if (r is! Map<String, dynamic> || r['alerts'] is! List) {
+      throw const ApiError(code: 'BAD_RESPONSE', message: 'ops alerts payload is invalid');
+    }
+    return OpsAlerts.fromJson(r);
+  }
+
+  @override
   Future<AdminUsersPage> adminUsers({String query = '', String status = '', int offset = 0, int limit = 20}) async {
     final params = <String, String>{'limit': '$limit', 'offset': '$offset'};
     if (query.trim().isNotEmpty) params['q'] = query.trim();

@@ -34,13 +34,17 @@ increase(payment_webhooks_total{result="REJECTED_SIGNATURE"}[15m]) > 0
 histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
 ```
 
+The admin console shows the same checks without SQL: `GET /api/v1/admin/ops/alerts` (roles with `refund.approve`,
+`settlement.review` or `audit.read`) returns late payments not refunded, PSP refunds pending > 3 days, failed refunds
+awaiting a retry, verified webhooks rejected in 24 h and holds not released, each with up to 20 items (ids, amounts, times).
+
 ## 2. What to alert on
 
 | Signal | Threshold (start here, tune later) | First action |
 |---|---|---|
 | `/ready` failing | 2 consecutive checks | §4 Database unreachable |
 | HTTP 5xx rate | > 1 % of requests over 5 min | Logs by `X-Request-ID`; recent deploy? → §5 rollback |
-| Webhooks rejected | any `REJECTED_SIGNATURE` in 15 min (`payment_webhooks_total`, or query A) | Webhook secret rotated or wrong endpoint → §6 |
+| Webhooks rejected | any `REJECTED_SIGNATURE` in 15 min (`payment_webhooks_total` only: bad signatures are never stored); `REJECTED_REPLAY` / `REJECTED_UNKNOWN` also in query A | Webhook secret rotated or wrong endpoint → §6 |
 | Refunds stuck in PSP | `PROCESSING` older than 3 days (query B) | §7 |
 | Late payments | any `payment.late_success` (query C) | §7: money arrived for an expired booking; staff refund |
 | Hold expiry not running | `PENDING_PAYMENT` bookings past `expires_at` + 10 min (query D) | Worker down → restart it, check logs |
