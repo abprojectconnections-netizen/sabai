@@ -43,6 +43,9 @@ type RefundEventHandler interface {
 	ApplyRefundEvent(ctx context.Context, tx *sql.Tx, provider string, ev Event) (WebhookResult, error)
 }
 
+// ProviderCode names the configured PSP ("mock", "stripe"), e.g. for metrics labels.
+func (s *Service) ProviderCode() string { return s.provider.Code() }
+
 // SignatureHeader is the header the configured provider signs its webhooks in.
 func (s *Service) SignatureHeader() string { return s.provider.SignatureHeader() }
 
