@@ -104,3 +104,5 @@ entry; staff pay it out again with `POST /api/v1/portal/refunds/{id}/execute` (n
 `refund.updated,refund.failed` to the `stripe listen --events` list to test this locally.
 
 Operating the API (health/readiness, alerts, backups, incidents): see [operations-runbook.md](operations-runbook.md).
+
+Toolchain: Go 1.26 or newer (`go.mod`); CI and the Docker image use Go 1.27. CI fails on any vulnerability that `govulncheck` finds reachable from the code.

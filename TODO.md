@@ -37,7 +37,8 @@
 - [ ] Wallet, coin, rewards, affiliate, commissions, and promotions.
 - [ ] Chat, notifications, document storage, maps, live tracking, and AI adapters.
 - [x] Operations basics: `/ready` (database) vs `/health` (liveness), graceful shutdown + server timeouts, container health check, operations runbook (`backend/docs/operations-runbook.md`) with alert queries; backups/restore already CI-tested.
-- [ ] Still open: metrics endpoint and dashboards, production backup schedule + monthly restore drill, security tests (dependency scan, DAST), admin operational flows.
+- [x] Dependency scanning in CI: govulncheck (backend) and npm audit --audit-level=high (web); all findings fixed (Go 1.27, x/net, x/text, x/crypto, jwt v5.4.0; modular Firebase packages; cross-spawn).
+- [ ] Still open: metrics endpoint and dashboards, production backup schedule + monthly restore drill, DAST / security tests, Flutter dependency audit, admin operational flows.
 - [ ] Legacy root Flutter app (`lib/`, root `pubspec.yaml`, talks to PostgreSQL directly): retire or migrate? (owner decision; TODO line about PortalRepository refers to it).
 - [x] Web prototype: Firebase Analytics behind PDPA opt-in consent (config from env, allow-listed events, withdraw in Settings).
 - [ ] Firebase follow-ups: restrict the web API key by HTTP referrer, privacy notice / RoPA entry for Google Analytics, decide whether the Flutter app needs analytics too.
