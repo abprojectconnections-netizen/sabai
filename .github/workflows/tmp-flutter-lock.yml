@@ -1,0 +1,24 @@
+# TEMPORARY (removed before merge): generates apps/sabai_app/pubspec.lock with the CI Flutter toolchain and scans it,
+# because the authoring environment has no Flutter SDK. Nothing is pushed by this job.
+name: tmp-flutter-lock
+on:
+  push:
+    branches: [chore/flutter-dependency-audit]
+    paths: ['.github/workflows/tmp-flutter-lock.yml']
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/sabai_app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter --version
+      - run: flutter pub get
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27.x' }
+      - name: Scan
+        run: go run github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1 scan source --lockfile=pubspec.lock || echo "SCAN-EXIT=$?"
+      - name: Print the lockfile
+        run: |
+          echo "=====LOCK-BEGIN====="; cat pubspec.lock; echo "=====LOCK-END====="
