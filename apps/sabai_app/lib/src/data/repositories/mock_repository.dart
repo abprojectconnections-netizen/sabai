@@ -509,7 +509,7 @@ class MockRepository implements AppRepository {
         reasons: ['MISLEADING']),
   ];
 
-  /// In the offline mock, an address starting with "staff@" simulates a Staff member (moderation and all work queues), "officer@" a Booking Officer (bookings and disputes), "admin@" a System Admin and "auditor@" an Auditor.
+  /// In the offline mock, an address starting with "staff@" simulates a Staff member (moderation and all work queues), "officer@" a Booking Officer (bookings and disputes), "admin@" a System Admin, "auditor@" an Auditor and "finance@" a Finance Manager (refunds).
   @override
   Future<AccountInfo> accountInfo() async {
     _requireSignIn();
@@ -527,6 +527,10 @@ class MockRepository implements AppRepository {
       return const AccountInfo(roles: ['ADMIN'], permissions: ['user.manage', 'config.manage', 'role.request', 'role.approve']);
     }
     if (_email.startsWith('auditor@')) return const AccountInfo(roles: ['AUDITOR'], permissions: ['audit.read', 'portal.read']);
+    if (_email.startsWith('finance@')) {
+      return const AccountInfo(
+          roles: ['FINANCE_MANAGER'], permissions: ['portal.read', 'refund.review', 'refund.approve', 'settlement.review', 'settlement.approve']);
+    }
     return const AccountInfo(roles: ['CUSTOMER']);
   }
 
@@ -762,12 +766,26 @@ class MockRepository implements AppRepository {
     _requireSignIn();
     if (!_account().canViewOpsAlerts) throw const ApiError(code: 'FORBIDDEN', message: 'forbidden', status: 403);
     const clear = ['LATE_PAYMENT_NOT_REFUNDED', 'REFUND_STUCK_AT_PSP', 'WEBHOOKS_REJECTED_24H', 'HOLDS_NOT_RELEASED'];
-    return OpsAlerts(alerts: [
-      const OpsAlert(code: 'REFUND_FAILED_AWAITING_RETRY', severity: 'high', count: 1,
-          action: 'การคืนเงินล้มเหลวที่ผู้ให้บริการชำระเงิน แก้สาเหตุแล้วกดคืนเงินอีกครั้ง',
-          items: [{'refund_id': 'mock-refund-1', 'booking_id': 'mock-booking-1', 'amount': '1490.00', 'since': '2030-01-10T09:00:00Z'}]),
-      for (final c in clear) OpsAlert(code: c, severity: 'medium', count: 0, action: ''),
-    ]);
+    final failed = _mockRefundRetried
+        ? const OpsAlert(code: 'REFUND_FAILED_AWAITING_RETRY', severity: 'high', count: 0, action: '')
+        : const OpsAlert(code: 'REFUND_FAILED_AWAITING_RETRY', severity: 'high', count: 1,
+            action: 'การคืนเงินล้มเหลวที่ผู้ให้บริการชำระเงิน แก้สาเหตุแล้วกดคืนเงินอีกครั้ง',
+            items: [{'refund_id': 'mock-refund-1', 'booking_id': 'mock-booking-1', 'amount': '1490.00', 'since': '2030-01-10T09:00:00Z'}]);
+    return OpsAlerts(alerts: [failed, for (final c in clear) OpsAlert(code: c, severity: 'medium', count: 0, action: '')]);
+  }
+
+  bool _mockRefundRetried = false;
+
+  /// Same rules as the server: refund.approve only, an APPROVED refund only (409 otherwise). The mock PSP accepts the
+  /// new attempt as pending, so the alert clears and the refund is PROCESSING.
+  @override
+  Future<String> retryRefund(String refundId) async {
+    _requireSignIn();
+    if (!_account().canApproveRefunds) throw const ApiError(code: 'FORBIDDEN', message: 'forbidden', status: 403);
+    if (refundId != 'mock-refund-1') throw const ApiError(code: 'NOT_FOUND', message: 'not found', status: 404);
+    if (_mockRefundRetried) throw const ApiError(code: 'CONFLICT', message: 'refund is not APPROVED', status: 409);
+    _mockRefundRetried = true;
+    return 'PROCESSING';
   }
 
   @override

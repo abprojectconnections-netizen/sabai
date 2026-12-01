@@ -116,6 +116,9 @@ Every API response carries `X-Request-ID`; quote it in incidents and search the 
   from the PSP dashboard (do not edit the database). For PromptPay, Stripe may be waiting for the customer's bank account.
 - **Refund failed** (`refund.psp_failed` in the audit log): the request is back to `APPROVED`. After the cause is fixed,
   staff with `refund.approve` retry it with `POST /api/v1/portal/refunds/{id}/execute` (new attempt, new idempotency key).
+  In the app: Admin console → Operations alerts → "คืนเงินอีกครั้ง" on the row (asks for confirmation). Each retry is audited
+  with the person who triggered it (`financial_audit_logs.action = 'refund.execute.requested'`); a retry for one's own
+  booking is refused (403), so another officer must do it.
 - **Late payment** (query C): the customer paid after the hold expired; the booking is not revived. Staff refund it.
 
 ## 8. Secrets

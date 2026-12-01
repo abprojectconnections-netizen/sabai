@@ -810,11 +810,13 @@ paths:
       description: >-
         For a refund whose previous PSP attempt failed (the refund went back to APPROVED with psp_refund_status FAILED). Makes a
         new attempt with a new idempotency key. 409 while an attempt is still PROCESSING or when the refund is not APPROVED.
+        The caller is written to the financial audit log (action refund.execute.requested, actor type STAFF) in the same
+        transaction as the attempt, and nobody may pay out a refund for their own booking (403).
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200': { description: "Object {id, status}: COMPLETED, or PROCESSING when the PSP settles later" }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '403': { description: "Missing refund.approve, or the refund is for the caller's own booking" }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Not APPROVED (e.g. an attempt is still PROCESSING)" }
   /portal/settlements/build:

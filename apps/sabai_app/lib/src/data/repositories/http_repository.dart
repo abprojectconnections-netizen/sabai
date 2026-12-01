@@ -503,6 +503,15 @@ class HttpRepository implements AppRepository {
   }
 
   @override
+  Future<String> retryRefund(String refundId) async {
+    final r = await _request('/portal/refunds/${Uri.encodeComponent(refundId)}/execute', method: 'POST', auth: true);
+    if (r is! Map<String, dynamic> || r['status'] is! String) {
+      throw const ApiError(code: 'BAD_RESPONSE', message: 'refund execute payload is invalid');
+    }
+    return r['status'] as String;
+  }
+
+  @override
   Future<AdminUsersPage> adminUsers({String query = '', String status = '', int offset = 0, int limit = 20}) async {
     final params = <String, String>{'limit': '$limit', 'offset': '$offset'};
     if (query.trim().isNotEmpty) params['q'] = query.trim();
