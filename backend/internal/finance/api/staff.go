@@ -109,7 +109,8 @@ func RegisterStaff(portal *gin.RouterGroup, d Deps) {
 	// Pays out an APPROVED refund again, e.g. after the PSP reported the previous attempt as failed. A new attempt
 	// (new idempotency key) is made only because the failed one no longer counts as a live disbursement.
 	portal.POST("/refunds/:id/execute", perm, func(c *gin.Context) {
-		err := rs.Execute(c.Request.Context(), c.Param("id"))
+		p, _ := auth.CurrentPrincipal(c)
+		err := rs.ExecuteBy(c.Request.Context(), refund.Approver{UserID: p.UserID, Roles: p.Roles}, c.Param("id"), c.GetString("request_id"))
 		refundErr(c, err, func() {
 			st, serr := rs.StatusOf(c.Request.Context(), c.Param("id"))
 			if serr != nil {

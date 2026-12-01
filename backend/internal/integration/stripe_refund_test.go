@@ -230,3 +230,36 @@ func TestStripeFailedRefundCanBeRetriedByStaffWithANewAttempt(t *testing.T) {
 		t.Fatalf("late event for the failed attempt: %v", w.Body)
 	}
 }
+
+func TestStaffRetryIsAuditedWithThePersonAndNeverForTheirOwnBooking(t *testing.T) {
+	e := newStripeEnv(t)
+	// an officer who is also the customer of this booking
+	insider := newUser(t, "REFUND_OFFICER")
+	bid, _, _ := e.paidViaStripe(newInventory(t, 10, "1000.00"), insider, 1)
+	r := e.do("POST", "/api/v1/refunds", insider.Token, map[string]any{"booking_id": bid, "method": "ORIGINAL_METHOD"}, nil)
+	if r.Status != 201 {
+		t.Fatalf("refund: %d %v", r.Status, r.Body)
+	}
+	refundID := r.data()["id"].(string)
+	first := col(t, "SELECT psp_reference FROM refund_transactions WHERE refund_request_id = ?", refundID)
+	if w := e.webhook(refundEventJSON(first, "failed", "refund.failed", "100000")); w.data()["result"] != "APPLIED" {
+		t.Fatalf("failed: %v", w.Body)
+	}
+	if x := e.do("POST", "/api/v1/portal/refunds/"+refundID+"/execute", insider.Token, nil, nil); x.Status != 403 {
+		t.Fatalf("an officer retrying a payout for their own booking = %d %v, want 403", x.Status, x.Body)
+	}
+	if col(t, "SELECT COUNT(*) FROM refund_transactions WHERE refund_request_id = ?", refundID) != "1" {
+		t.Fatal("no new attempt may start")
+	}
+
+	officer := newUser(t, "REFUND_OFFICER")
+	if x := e.do("POST", "/api/v1/portal/refunds/"+refundID+"/execute", officer.Token, nil, nil); x.Status != 200 {
+		t.Fatalf("retry by another officer: %d %v", x.Status, x.Body)
+	}
+	if got := col(t, "SELECT actor_user_id FROM financial_audit_logs WHERE entity_id = ? AND action = 'refund.execute.requested'", refundID); got != officer.ID {
+		t.Fatalf("the retry must be audited with the person who triggered it, got %q", got)
+	}
+	if col(t, "SELECT actor_type FROM financial_audit_logs WHERE entity_id = ? AND action = 'refund.execute.requested'", refundID) != "STAFF" {
+		t.Fatal("actor type")
+	}
+}

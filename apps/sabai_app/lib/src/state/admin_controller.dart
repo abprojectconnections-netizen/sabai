@@ -69,6 +69,7 @@ class AdminController extends ChangeNotifier {
       return;
     }
     ops = null; // another person may sign in on this device next
+    retryingRefundId = null;
     opsLoading = false;
     opsError = null;
     stats = null;
@@ -105,6 +106,23 @@ class AdminController extends ChangeNotifier {
     }
     statsLoading = false;
     _notify();
+  }
+
+  /// The refund being paid out again (one at a time; the button is disabled meanwhile).
+  String? retryingRefundId;
+
+  /// Pays out a failed refund again. Returns the server's new status, or throws ApiError (403 own booking / no
+  /// permission, 409 already in progress). The alerts are reloaded either way, so the screen shows the truth.
+  Future<String> retryRefund(String refundId) async {
+    retryingRefundId = refundId;
+    notifyListeners();
+    try {
+      return await _repo.retryRefund(refundId);
+    } finally {
+      retryingRefundId = null;
+      _notify();
+      unawaited(loadOpsAlerts());
+    }
   }
 
   Future<void> loadOpsAlerts() async {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/travel-super-app/backend/internal/finance/txopt"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -317,6 +318,17 @@ func (s *Service) Decide(ctx context.Context, a Approver, refundID string, appro
 // Execute disburses an APPROVED refund exactly once: one live refund_transaction per request (unique key), the payment's refunded_amount
 // can never exceed what was captured (CHECK), a wallet refund needs recorded consent (trigger), and the provider call carries an idempotency key.
 func (s *Service) Execute(ctx context.Context, refundID string) error {
+	return s.execute(ctx, refundID, nil, "")
+}
+
+// ExecuteBy is Execute triggered by a staff member (e.g. retrying a refund the PSP reported as failed). The person is
+// recorded in the financial audit log in the same transaction as the payout attempt, and, as for approvals, nobody
+// may push a payout for their own booking (ErrSelfApproval). The approved amount was limit-checked at approval time.
+func (s *Service) ExecuteBy(ctx context.Context, a Approver, refundID, requestID string) error {
+	return s.execute(ctx, refundID, &a, requestID)
+}
+
+func (s *Service) execute(ctx context.Context, refundID string, actor *Approver, requestID string) error {
 	if err := s.cfg.Check(ctx, s.db); err != nil {
 		return err
 	}
@@ -336,6 +348,20 @@ func (s *Service) Execute(ctx context.Context, refundID string) error {
 	}
 	if status != "APPROVED" {
 		return ErrWrongState
+	}
+	if actor != nil {
+		if actor.UserID == userID {
+			return ErrSelfApproval
+		}
+		roles := make([]string, 0, len(actor.Roles))
+		for r := range actor.Roles {
+			roles = append(roles, r)
+		}
+		sort.Strings(roles)
+		if err := faudit.Append(ctx, tx, faudit.Entry{ActorUserID: actor.UserID, ActorType: "STAFF", ActorRoles: roles, EntityType: "refund_request", EntityID: refundID,
+			Action: "refund.execute.requested", Changes: map[string]any{"amount": approved}, RequestID: requestID}); err != nil {
+			return err
+		}
 	}
 	if method == "SABAI_WALLET" {
 		var c int

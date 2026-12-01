@@ -132,6 +132,10 @@ abstract class AppRepository {
   /// GET /admin/ops/alerts: what needs a human (read-only).
   Future<OpsAlerts> adminOpsAlerts();
 
+  /// POST /portal/refunds/{id}/execute: pays out an APPROVED refund again (refund.approve). Returns the new status
+  /// (PROCESSING while the PSP settles it, or COMPLETED). The server records who did it and refuses one's own booking.
+  Future<String> retryRefund(String refundId);
+
   /// user.manage. [query] is a literal e-mail substring; [status] is '' (all), ACTIVE or SUSPENDED.
   Future<AdminUsersPage> adminUsers({String query = '', String status = '', int offset = 0, int limit = 20});
 
