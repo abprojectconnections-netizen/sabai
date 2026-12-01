@@ -26,7 +26,7 @@ jobs:
       # pubspec.lock is committed (reproducible builds): fail if it does not match pubspec.yaml instead of re-resolving.
       - run: flutter pub get --enforce-lockfile
       - uses: actions/setup-go@v5
-        with: { go-version: '1.27.x' }
+        with: { go-version: '1.27.x', cache: false } # only runs osv-scanner; there is no go.sum to cache here
       # Known vulnerabilities in the locked Dart/Flutter packages (OSV database). Fails the build on any finding.
       - run: go run github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1 scan source --lockfile=pubspec.lock
       - run: flutter analyze --no-fatal-infos
