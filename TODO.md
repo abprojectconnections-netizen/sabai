@@ -36,6 +36,8 @@
 - [ ] Payments still open: card collection with Stripe's client SDK in the apps, live PSP decision (design 0004 row 14).
 - [ ] Wallet, coin, rewards, affiliate, commissions, and promotions.
 - [ ] Chat, notifications, document storage, maps, live tracking, and AI adapters.
-- [ ] Admin operational flows, monitoring, backups, security tests, and deployment runbooks.
+- [x] Operations basics: `/ready` (database) vs `/health` (liveness), graceful shutdown + server timeouts, container health check, operations runbook (`backend/docs/operations-runbook.md`) with alert queries; backups/restore already CI-tested.
+- [ ] Still open: metrics endpoint and dashboards, production backup schedule + monthly restore drill, security tests (dependency scan, DAST), admin operational flows.
+- [ ] Legacy root Flutter app (`lib/`, root `pubspec.yaml`, talks to PostgreSQL directly): retire or migrate? (owner decision; TODO line about PortalRepository refers to it).
 - [x] Web prototype: Firebase Analytics behind PDPA opt-in consent (config from env, allow-listed events, withdraw in Settings).
 - [ ] Firebase follow-ups: restrict the web API key by HTTP referrer, privacy notice / RoPA entry for Google Analytics, decide whether the Flutter app needs analytics too.

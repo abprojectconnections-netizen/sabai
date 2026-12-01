@@ -56,6 +56,15 @@ services:
     # Published on 8082 (OpenAPI servers and older clients use it). `go run ./cmd/api` uses APP_PORT=8088 instead.
     ports: ["8082:8080"]
     restart: unless-stopped
+    # The image is distroless (no curl): the binary probes its own /ready (database reachable).
+    healthcheck:
+      test: ["CMD", "/travel-api", "-healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # More than server.ShutdownTimeout (25 s), so in-flight requests (e.g. payment webhooks) finish on `docker compose stop`.
+    stop_grace_period: 30s
     depends_on:
       migrate:
         condition: service_completed_successfully

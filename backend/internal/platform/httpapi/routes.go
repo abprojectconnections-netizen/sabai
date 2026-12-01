@@ -22,6 +22,7 @@ import (
 	"github.com/travel-super-app/backend/internal/notification"
 	"github.com/travel-super-app/backend/internal/platform/apiresponse"
 	"github.com/travel-super-app/backend/internal/platform/ratelimit"
+	"github.com/travel-super-app/backend/internal/platform/server"
 	"github.com/travel-super-app/backend/internal/portal"
 	"github.com/travel-super-app/backend/internal/review"
 	"github.com/travel-super-app/backend/internal/support"
@@ -52,9 +53,12 @@ func providerFromEnv(cfg safety.Config) (payment.Provider, error) {
 }
 
 func RegisterRoutesWith(router *gin.Engine, db *sql.DB, jwtSecret string, cfg safety.Config, provider payment.Provider) {
+	// Liveness: the process answers (never touches dependencies, so a slow database does not get the pod restarted).
 	router.GET("/health", func(c *gin.Context) {
 		OK(c, gin.H{"status": "ok", "service": "travel-api", "timestamp": time.Now().UTC()})
 	})
+	// Readiness: the database answers within 2 s, otherwise 503 so a load balancer stops sending traffic here.
+	router.GET("/ready", gin.WrapF(server.Ready(db)))
 	v1 := router.Group("/api/v1")
 	authRoutes := v1.Group("/auth")
 	// Sign-in and registration are limited per client IP. AUTH_RATE_LIMIT_PER_MIN overrides the default; 0 turns it off.
