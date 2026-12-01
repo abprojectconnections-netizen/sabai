@@ -37,12 +37,8 @@ func hasItem(a map[string]any, key, want string) bool {
 }
 
 func TestOpsAlertsShowWhatNeedsAHumanAndOnlyToFinanceAndAuditors(t *testing.T) {
-	// a booking whose hold the worker did not release
 	i := newInventory(t, 10, "1000.00")
 	u := newUser(t)
-	stale := idem(t, "POST", "/api/v1/bookings", u.Token, "ops-h-"+uuid.NewString(), i.body(1, "")).data()["id"].(string)
-	mustOK(t, "hold expired 20 minutes ago", "UPDATE bookings SET expires_at = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 20 MINUTE) WHERE id = ?", stale)
-	fresh := idem(t, "POST", "/api/v1/bookings", u.Token, "ops-f-"+uuid.NewString(), i.body(1, "")).data()["id"].(string)
 
 	// a late payment: the hold expired and was released, then the money arrived
 	late := idem(t, "POST", "/api/v1/bookings", u.Token, "ops-l-"+uuid.NewString(), i.body(1, "")).data()["id"].(string)
@@ -57,6 +53,11 @@ func TestOpsAlertsShowWhatNeedsAHumanAndOnlyToFinanceAndAuditors(t *testing.T) {
 		t.Fatalf("late webhook: %v", r.Body)
 	}
 	latePayment := col(t, "SELECT id FROM payments WHERE provider_reference = ?", ref)
+
+	// a booking whose hold the worker did not release (created after the ExpireHolds run above, which would release it)
+	stale := idem(t, "POST", "/api/v1/bookings", u.Token, "ops-h-"+uuid.NewString(), i.body(1, "")).data()["id"].(string)
+	mustOK(t, "hold expired 20 minutes ago", "UPDATE bookings SET expires_at = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 20 MINUTE) WHERE id = ?", stale)
+	fresh := idem(t, "POST", "/api/v1/bookings", u.Token, "ops-f-"+uuid.NewString(), i.body(1, "")).data()["id"].(string)
 
 	// a verified but replayed webhook (stored as REJECTED_REPLAY); a bad signature is NOT stored
 	if r := sendWebhook(t, webhookBody("ops-old-"+uuid.NewString(), "CHARGE_SUCCEEDED", ref, amount, time.Now().Add(-time.Hour)), ""); r.Status != 400 {
