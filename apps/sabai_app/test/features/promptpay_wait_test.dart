@@ -69,6 +69,7 @@ Future<void> _toCheckoutAndPay(WidgetTester tester, QrRepository repo) async {
   await _tap(tester, find.byKey(const Key('bookButton')));
   // pumpAndSettle would never settle while the QR screen's timers run: pump frames explicitly from here on
   await tester.ensureVisible(find.byKey(const Key('payButton')));
+  await tester.pump();
   await tester.tap(find.byKey(const Key('payButton')));
   await tester.pump();
   await tester.pump();
@@ -105,6 +106,7 @@ void main() {
     final repo = QrRepository([const ApiError(code: 'NETWORK_ERROR', message: 'offline'), _pending]);
     await _toCheckoutAndPay(tester, repo);
     await tester.ensureVisible(find.byKey(const Key('qrCheckNow')));
+    await tester.pump(); // lay out the scrolled position before tapping (pumpAndSettle never settles: the countdown ticks)
     await tester.tap(find.byKey(const Key('qrCheckNow')));
     await tester.pump();
     await tester.pump();
