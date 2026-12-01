@@ -18,13 +18,29 @@ to finish, e.g. a payment webhook in the middle of its transaction. The orchestr
 
 Server timeouts: read header 10 s, read 30 s, write 60 s, idle 120 s (`internal/platform/server`).
 
+### Metrics
+
+Set `METRICS_ADDR` (e.g. `127.0.0.1:9090`, or `:9090` inside a private network) to serve `GET /metrics` in the Prometheus text
+format on a **separate listener**; it is never exposed on the public API port, and is off when unset. Series:
+`http_requests_total{method,route,status}`, `http_request_duration_seconds{method,route}` (histogram),
+`http_requests_in_flight`, `payment_webhooks_total{provider,result}`, `go_goroutines`, `go_memstats_heap_alloc_bytes`,
+`process_start_time_seconds`. Routes are templates (`/api/v1/bookings/:id`), so no id or personal data becomes a label.
+
+Example alert expressions:
+
+```
+sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) > 0.01
+increase(payment_webhooks_total{result="REJECTED_SIGNATURE"}[15m]) > 0
+histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+```
+
 ## 2. What to alert on
 
 | Signal | Threshold (start here, tune later) | First action |
 |---|---|---|
 | `/ready` failing | 2 consecutive checks | §4 Database unreachable |
 | HTTP 5xx rate | > 1 % of requests over 5 min | Logs by `X-Request-ID`; recent deploy? → §5 rollback |
-| Webhooks rejected | any `REJECTED_SIGNATURE` in 15 min (query A) | Webhook secret rotated or wrong endpoint → §6 |
+| Webhooks rejected | any `REJECTED_SIGNATURE` in 15 min (`payment_webhooks_total`, or query A) | Webhook secret rotated or wrong endpoint → §6 |
 | Refunds stuck in PSP | `PROCESSING` older than 3 days (query B) | §7 |
 | Late payments | any `payment.late_success` (query C) | §7: money arrived for an expired booking; staff refund |
 | Hold expiry not running | `PENDING_PAYMENT` bookings past `expires_at` + 10 min (query D) | Worker down → restart it, check logs |

@@ -13,6 +13,7 @@ import (
 	"github.com/travel-super-app/backend/internal/finance/refund"
 	"github.com/travel-super-app/backend/internal/finance/safety"
 	"github.com/travel-super-app/backend/internal/platform/apiresponse"
+	"github.com/travel-super-app/backend/internal/platform/metrics"
 )
 
 type Deps struct {
@@ -122,6 +123,7 @@ func webhook(s *payment.Service) gin.HandlerFunc {
 			return
 		}
 		res, err := s.HandleWebhook(c.Request.Context(), c.GetHeader(s.SignatureHeader()), body)
+		metrics.Default.Webhook(s.ProviderCode(), string(res)) // alert on REJECTED_SIGNATURE without querying the database
 		switch {
 		case res == payment.RejectedSignature:
 			apiresponse.Unauthorized(c)
