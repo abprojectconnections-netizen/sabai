@@ -42,3 +42,24 @@ describe('environment configuration', () => {
     expect(parseConfig({ VITE_API_MODE: 'beta', VITE_API_BASE_URL: 'http://localhost:8082/api/v1' }).apiBaseUrl).toBe('http://localhost:8082/api/v1');
   });
 });
+
+describe('firebase analytics config', () => {
+  const dev = { MODE: 'development' };
+  const fb = {
+    VITE_FIREBASE_API_KEY: 'AIzaTestKeyOnly', VITE_FIREBASE_AUTH_DOMAIN: 'demo.firebaseapp.com', VITE_FIREBASE_PROJECT_ID: 'demo',
+    VITE_FIREBASE_STORAGE_BUCKET: 'demo.firebasestorage.app', VITE_FIREBASE_MESSAGING_SENDER_ID: '123', VITE_FIREBASE_APP_ID: '1:123:web:abc123', VITE_FIREBASE_MEASUREMENT_ID: 'G-TEST123',
+  };
+  it('is off (null) when no VITE_FIREBASE_* is set', () => {
+    expect(parseConfig(dev).firebase).toBeNull();
+  });
+  it('is parsed and frozen when complete', () => {
+    const c = parseConfig({ ...dev, ...fb });
+    expect(c.firebase).toEqual({ apiKey: 'AIzaTestKeyOnly', authDomain: 'demo.firebaseapp.com', projectId: 'demo', storageBucket: 'demo.firebasestorage.app', messagingSenderId: '123', appId: '1:123:web:abc123', measurementId: 'G-TEST123' });
+    expect(Object.isFrozen(c.firebase)).toBe(true);
+  });
+  it('a partial or malformed set fails safely instead of half-enabling analytics', () => {
+    expect(problemsOf({ ...dev, VITE_FIREBASE_API_KEY: 'x' }).join()).toMatch(/partly configured.*VITE_FIREBASE_PROJECT_ID.*VITE_FIREBASE_APP_ID.*VITE_FIREBASE_MEASUREMENT_ID/);
+    expect(problemsOf({ ...dev, ...fb, VITE_FIREBASE_MEASUREMENT_ID: 'UA-1' }).join()).toMatch(/MEASUREMENT_ID/);
+    expect(problemsOf({ ...dev, ...fb, VITE_FIREBASE_APP_ID: 'nope' }).join()).toMatch(/APP_ID/);
+  });
+});

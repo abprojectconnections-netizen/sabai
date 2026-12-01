@@ -1,4 +1,4 @@
-import { useCallback, useState, useRef, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Wifi } from 'lucide-react';
 import { TabBar, Toast } from '../components/ui';
 import { DESTINATIONS } from '../data/catalog';
@@ -9,6 +9,8 @@ import { describeApiErrorTh } from '../repositories/errors';
 import { LoginScreen, RegisterScreen } from '../features/auth/AuthScreens';
 import { BookingScreen, ConfirmationScreen, PaymentScreen } from '../features/booking/CheckoutScreens';
 import { PromptPayScreen } from '../features/booking/PromptPayScreen';
+import { AnalyticsConsentBanner } from '../components/AnalyticsConsentBanner';
+import { createAnalytics } from '../platform/analytics';
 import { BookingDetailScreen, BookingsScreen, CancelBookingScreen } from '../features/booking/MyBookingsScreens';
 import { CommunityScreen, CommunitySheet, CreatePostScreen, GroupDetailScreen, MemberScreen, PostDetailScreen } from '../features/community/CommunityScreens';
 import { useCommunity } from '../features/community/useCommunity';
@@ -29,7 +31,18 @@ import { WalletScreen } from '../features/wallet/WalletScreen';
 import { FONT_CSS } from '../theme/fontCss';
 import { TYPE_LABEL } from '../ui/typeMeta';
 
-export default function SabaiTravelApp({ repo, snapshot }) {
+function browserStorage() {
+  try { return typeof window !== 'undefined' ? window.localStorage : undefined; } catch { return undefined; }
+}
+
+/** `analytics` is injectable for tests; by default it is built from config.firebase (null = analytics off). */
+export default function SabaiTravelApp({ repo, snapshot, config, analytics: analyticsProp }) {
+  const analytics = useMemo(() => analyticsProp || createAnalytics({ firebase: config?.firebase || null, storage: browserStorage() }), [analyticsProp, config]);
+  const [analyticsConsent, setAnalyticsConsent] = useState(() => analytics.consent());
+  const answerAnalytics = useCallback((granted) => {
+    analytics.setConsent(granted);
+    setAnalyticsConsent(granted ? 'granted' : 'denied');
+  }, [analytics]);
   const [stack, setStack] = useState(['login']);
   const screen = stack[stack.length - 1];
   const push = (s) => setStack((prev) => [...prev, s]);
@@ -311,6 +324,7 @@ export default function SabaiTravelApp({ repo, snapshot }) {
         return;
       }
       setBookingNumber(r.bookingCode);
+      analytics.track('booking_completed', { item_category: bookingItem.type, quantity: bookingItem.quantity || 1 });
       push('confirmation');
     } catch (e) {
       setPaymentError(describeApiErrorTh(e));
@@ -321,11 +335,12 @@ export default function SabaiTravelApp({ repo, snapshot }) {
   const checkPayment = useCallback((bookingId) => repo.checkout.status(bookingId), [repo]);
   const handlePromptPayPaid = useCallback(async (bookingCode) => {
     setBookingNumber(bookingCode);
+    analytics.track('booking_completed', { item_category: bookingItem?.type, quantity: bookingItem?.quantity || 1 });
     setPendingPayment(null);
     // the waiting screen is replaced by the confirmation (back must not return to a used QR)
     setStack((prev) => [...prev.slice(0, -1), 'confirmation']);
     try { applyAccount(await repo.loadAccountSnapshot()); } catch { /* the booking list refreshes on next visit */ }
-  }, [repo]);
+  }, [repo, analytics, bookingItem]);
   const handleConfirmPayment = () => {
     if (repo.checkout.supported) { handleRealPayment(); return; }
     const total = payableTotal(bookingItem.price);
@@ -359,6 +374,8 @@ export default function SabaiTravelApp({ repo, snapshot }) {
   };
 
   const showTabBar = ['home', 'search', 'ai', 'trips', 'community', 'profile'].includes(screen);
+  // screen ids only (e.g. "listing"), never what is on the screen
+  useEffect(() => { analytics.track('screen_view', { screen_name: screen }); }, [analytics, screen, analyticsConsent]);
 
   let content = null;
   if (screen === 'login') {
@@ -394,7 +411,8 @@ export default function SabaiTravelApp({ repo, snapshot }) {
   } else if (screen === 'cancel-booking') {
     content = <CancelBookingScreen booking={selectedBooking} reason={cancelReason} setReason={setCancelReason} onBack={pop} onConfirm={handleConfirmCancel} />;
   } else if (screen === 'settings') {
-    content = <SettingsScreen settings={settings} onChange={handleSettingsChange} onChangePassword={() => push('change-password')} onDeleteAccount={handleDeleteAccount} onBack={pop} />;
+    content = <SettingsScreen settings={settings} onChange={handleSettingsChange} onChangePassword={() => push('change-password')} onDeleteAccount={handleDeleteAccount} onBack={pop}
+      analytics={analytics.available ? { granted: analyticsConsent === 'granted', onChange: answerAnalytics } : null} />;
   } else if (screen === 'change-password') {
     content = <ChangePasswordScreen onBack={pop} onSubmit={handleChangePassword} />;
   } else if (screen === 'coupons') {
@@ -475,6 +493,7 @@ export default function SabaiTravelApp({ repo, snapshot }) {
         {showTabBar && <TabBar active={screen} onChange={gotoTab} />}
         <CommunitySheet cm={cm} />
         <Toast message={toast} />
+        {analytics.available && analyticsConsent === null && <AnalyticsConsentBanner onAnswer={answerAnalytics} />}
       </div>
     </div>
   );

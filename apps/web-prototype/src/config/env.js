@@ -62,6 +62,8 @@ export function parseConfig(env = {}) {
   if (appEnv === 'production' && apiMode === 'beta') problems.push('Production must use VITE_API_MODE=production');
   if (appEnv !== 'production' && apiMode === 'production') problems.push(`${appEnv} must never target the production API`);
 
+  const firebase = parseFirebase(env, problems);
+
   if (problems.length) throw new ConfigError(problems);
 
   return Object.freeze({
@@ -71,7 +73,39 @@ export function parseConfig(env = {}) {
     version: env.VITE_APP_VERSION || (typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0'),
     buildId: (env.VITE_BUILD_ID || '').trim() || 'local',
     isProduction: appEnv === 'production',
+    // Firebase web config for Analytics, or null when not configured (analytics off). These values are public client
+    // identifiers (they ship inside every page), not secrets; they still live in env files, not in source.
+    firebase,
   });
+}
+
+const FIREBASE_VARS = {
+  apiKey: 'VITE_FIREBASE_API_KEY',
+  authDomain: 'VITE_FIREBASE_AUTH_DOMAIN',
+  projectId: 'VITE_FIREBASE_PROJECT_ID',
+  storageBucket: 'VITE_FIREBASE_STORAGE_BUCKET',
+  messagingSenderId: 'VITE_FIREBASE_MESSAGING_SENDER_ID',
+  appId: 'VITE_FIREBASE_APP_ID',
+  measurementId: 'VITE_FIREBASE_MEASUREMENT_ID',
+};
+const FIREBASE_REQUIRED = ['apiKey', 'projectId', 'appId', 'measurementId'];
+
+/** All or nothing: no VITE_FIREBASE_* at all = analytics off; a partial or malformed set is a configuration error. */
+function parseFirebase(env, problems) {
+  const cfg = {};
+  for (const [k, v] of Object.entries(FIREBASE_VARS)) {
+    const val = (env[v] || '').trim();
+    if (val) cfg[k] = val;
+  }
+  if (Object.keys(cfg).length === 0) return null;
+  const missing = FIREBASE_REQUIRED.filter((k) => !cfg[k]).map((k) => FIREBASE_VARS[k]);
+  if (missing.length) {
+    problems.push(`Firebase is partly configured: missing ${missing.join(', ')}`);
+    return null;
+  }
+  if (!/^G-[A-Z0-9]+$/.test(cfg.measurementId)) problems.push('VITE_FIREBASE_MEASUREMENT_ID must look like G-XXXXXXX');
+  if (!/^1:\d+:web:[0-9a-f]+$/.test(cfg.appId)) problems.push('VITE_FIREBASE_APP_ID must be a Firebase web app id (1:<number>:web:<hex>)');
+  return Object.freeze(cfg);
 }
 
 export function loadConfig() {
