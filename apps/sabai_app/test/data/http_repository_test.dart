@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sabai_app/src/core/config/app_config.dart';
 import 'package:sabai_app/src/core/errors/api_error.dart';
+import 'package:sabai_app/src/data/models/models.dart';
 import 'package:sabai_app/src/data/repositories/http_repository.dart';
 
 http.Response json(int status, Object body) => http.Response.bytes(
