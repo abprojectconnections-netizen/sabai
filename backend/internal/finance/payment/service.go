@@ -147,6 +147,11 @@ func (s *Service) CreateIntent(ctx context.Context, userID, bookingID, method, i
 
 type WebhookResult string
 
+// WebhookResults lists every result, e.g. to expose metric series at zero before the first webhook.
+func WebhookResults() []string {
+	return []string{string(Applied), string(IgnoredDuplicate), string(RejectedSignature), string(RejectedReplay), string(RejectedUnknown), string(Failed)}
+}
+
 const (
 	Applied           WebhookResult = "APPLIED"
 	IgnoredDuplicate  WebhookResult = "IGNORED_DUPLICATE"

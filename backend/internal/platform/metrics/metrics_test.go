@@ -117,3 +117,15 @@ func TestConcurrentUse(t *testing.T) {
 		t.Fatal("lost updates under concurrency")
 	}
 }
+
+func TestInitWebhooksStartsAtZeroAndKeepsCounts(t *testing.T) {
+	r := NewRegistry()
+	r.Webhook("stripe", "APPLIED")
+	r.InitWebhooks("stripe", "APPLIED", "REJECTED_SIGNATURE")
+	out := scrape(t, r)
+	for _, want := range []string{`payment_webhooks_total{provider="stripe",result="APPLIED"} 1`, `payment_webhooks_total{provider="stripe",result="REJECTED_SIGNATURE"} 0`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+}

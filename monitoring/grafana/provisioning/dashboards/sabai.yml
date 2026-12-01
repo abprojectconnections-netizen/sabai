@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: sabai
+    folder: Sabai
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false   # dashboards are code: change monitoring/grafana/dashboards/*.json and commit
+    options:
+      path: /var/lib/grafana/dashboards

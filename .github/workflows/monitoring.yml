@@ -1,0 +1,47 @@
+name: monitoring
+on:
+  push:
+    paths: ['monitoring/**', 'scripts/check-monitoring.py', 'backend/internal/platform/metrics/**', 'docker-compose.yml', '.github/workflows/monitoring.yml']
+  pull_request:
+    paths: ['monitoring/**', 'scripts/check-monitoring.py', 'backend/internal/platform/metrics/**', 'docker-compose.yml', '.github/workflows/monitoring.yml']
+env:
+  # Same tags as docker-compose.yml (the step "compose uses the tested images" fails if they diverge).
+  PROMETHEUS_IMAGE: prom/prometheus:v3.16.0
+  GRAFANA_IMAGE: grafana/grafana:13.3.1
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: compose uses the tested images
+        run: |
+          grep -q "image: $PROMETHEUS_IMAGE" docker-compose.yml
+          grep -q "image: $GRAFANA_IMAGE" docker-compose.yml
+          docker compose --profile monitoring config -q
+      - name: rules and dashboard only query metrics the API exports
+        run: python3 -m pip install --quiet 'pyyaml==6.0.2' && python3 scripts/check-monitoring.py
+      - name: promtool check config and rules
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
+            -v "$PWD/monitoring/prometheus/rules:/etc/prometheus/rules:ro" \
+            "$PROMETHEUS_IMAGE" check config /etc/prometheus/prometheus.yml
+      - name: promtool alert rule unit tests
+        run: |
+          docker run --rm --entrypoint promtool -w /rules \
+            -v "$PWD/monitoring/prometheus/rules:/rules:ro" \
+            "$PROMETHEUS_IMAGE" test rules sabai-api.rules.test.yml
+      - name: Grafana provisions the datasource and dashboard
+        run: |
+          docker run -d --name grafana -p 127.0.0.1:3000:3000 \
+            -e GF_AUTH_ANONYMOUS_ENABLED=true -e GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer \
+            -e GF_ANALYTICS_REPORTING_ENABLED=false -e GF_ANALYTICS_CHECK_FOR_UPDATES=false \
+            -v "$PWD/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro" \
+            -v "$PWD/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro" \
+            "$GRAFANA_IMAGE"
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1 && break; sleep 2; done
+          curl -fsS http://127.0.0.1:3000/api/dashboards/uid/sabai-api | python3 -c "import json,sys; d=json.load(sys.stdin)['dashboard']; assert d['title']=='Sabai API' and len(d['panels'])>=10, d['title']; print(len(d['panels']), 'panels')"
+          if docker logs grafana 2>&1 | grep -iE 'level=error.*provision'; then exit 1; fi
+      - name: Grafana logs on failure
+        if: failure()
+        run: docker logs grafana 2>&1 | tail -100 || true

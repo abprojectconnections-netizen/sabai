@@ -34,6 +34,16 @@ increase(payment_webhooks_total{result="REJECTED_SIGNATURE"}[15m]) > 0
 histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
 ```
 
+**Alert rules and dashboard are code** (`monitoring/`): `prometheus/rules/sabai-api.rules.yml` (API down, 5xx > 1 %,
+p95 > 1 s, webhook signature/replay rejected, webhooks failing to apply, restart loop, goroutine leak; each names the
+runbook section to follow), unit-tested with `promtool test rules`, and the Grafana dashboard
+`grafana/dashboards/sabai-api.json`. CI (`.github/workflows/monitoring.yml`) also fails when a rule or panel queries a
+metric the API does not export. Try it locally: `docker compose --profile monitoring up -d`, then Grafana at
+http://127.0.0.1:3001 (read-only without signing in) and Prometheus at http://127.0.0.1:9091/alerts. For staging and
+production, load the same rule files and dashboard, scrape each API's `METRICS_ADDR`, and route alerts in that
+environment's Alertmanager (critical and high: page on-call; warning: ticket). The webhook series start at 0 when the
+API starts, so even the first rejected webhook after a deploy alerts.
+
 The admin console shows the same checks without SQL: `GET /api/v1/admin/ops/alerts` (roles with `refund.approve`,
 `settlement.review` or `audit.read`) returns late payments not refunded, PSP refunds pending > 3 days, failed refunds
 awaiting a retry, verified webhooks rejected in 24 h and holds not released, each with up to 20 items (ids, amounts, times).

@@ -1,0 +1,167 @@
+# promtool test rules sabai-api.rules.test.yml   (run by .github/workflows/monitoring.yml)
+rule_files:
+  - sabai-api.rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: API down fires after 2 minutes, not before
+    interval: 1m
+    input_series:
+      - series: 'up{job="sabai-api",instance="api:9090"}'
+        values: "1 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SabaiApiDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: SabaiApiDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: sabai-api, instance: "api:9090" }
+            exp_annotations:
+              summary: "Sabai API metrics endpoint unreachable on api:9090"
+              description: "Prometheus cannot scrape the API for 2 minutes: the process is down or the network is broken."
+              runbook: "backend/docs/operations-runbook.md §1 (health) and §5 (deploy and rollback)"
+
+  - name: 5% errors at 10 req/s fire after 10 minutes
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="sabai-api",method="GET",route="/api/v1/catalog/items",status="200"}'
+        values: "0+570x30"
+      - series: 'http_requests_total{job="sabai-api",method="GET",route="/api/v1/catalog/items",status="500"}'
+        values: "0+30x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SabaiApiHighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: high, job: sabai-api }
+            exp_annotations:
+              summary: "Sabai API 5xx ratio above 1% (5%)"
+              description: "Check /ready and the API logs by request_id; the dashboard's error panel shows which route."
+              runbook: "backend/docs/operations-runbook.md §2"
+
+  - name: errors on an almost idle API do not page
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="sabai-api",method="GET",route="/x",status="500"}'
+        values: "0+1x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: SabaiApiHighErrorRate
+        exp_alerts: []
+
+  - name: slow p95 fires, unmatched routes are ignored
+    interval: 1m
+    input_series:
+      # every request takes between 2.5 s and 5 s
+      - series: 'http_request_duration_seconds_bucket{job="sabai-api",method="GET",route="/api/v1/bookings/:id",le="1"}'
+        values: "0x30"
+      - series: 'http_request_duration_seconds_bucket{job="sabai-api",method="GET",route="/api/v1/bookings/:id",le="2.5"}'
+        values: "0x30"
+      - series: 'http_request_duration_seconds_bucket{job="sabai-api",method="GET",route="/api/v1/bookings/:id",le="5"}'
+        values: "0+60x30"
+      - series: 'http_request_duration_seconds_bucket{job="sabai-api",method="GET",route="/api/v1/bookings/:id",le="+Inf"}'
+        values: "0+60x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SabaiApiSlow
+        exp_alerts:
+          - exp_labels: { severity: warning, job: sabai-api }
+            exp_annotations:
+              summary: "Sabai API p95 latency above 1 s (4.875s)"
+              description: "Usually the database: look for lock waits (bookings, refunds) and slow queries."
+              runbook: "backend/docs/operations-runbook.md §2"
+
+  - name: slow scanners hitting unknown paths do not page
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="sabai-api",method="GET",route="unmatched",le="5"}'
+        values: "0+60x30"
+      - series: 'http_request_duration_seconds_bucket{job="sabai-api",method="GET",route="unmatched",le="+Inf"}'
+        values: "0+60x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SabaiApiSlow
+        exp_alerts: []
+
+  - name: the first rejected webhook after start fires (series exposed at 0)
+    interval: 1m
+    input_series:
+      - series: 'payment_webhooks_total{job="sabai-api",provider="stripe",result="REJECTED_SIGNATURE"}'
+        values: "0 0 0 1 1 1"
+      - series: 'payment_webhooks_total{job="sabai-api",provider="stripe",result="APPLIED"}'
+        values: "0+5x5"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SabaiPaymentWebhookRejected
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: SabaiPaymentWebhookRejected
+        exp_alerts:
+          - exp_labels: { severity: critical, job: sabai-api, provider: stripe, result: REJECTED_SIGNATURE }
+            exp_annotations:
+              summary: "Payment webhooks rejected: REJECTED_SIGNATURE from stripe"
+              description: "Bad signatures are never stored in the database; this metric is the only record. Check the webhook secret first."
+              runbook: "backend/docs/operations-runbook.md §6 (payment webhooks rejected)"
+
+  - name: duplicates and unknown events are not webhook alerts
+    interval: 1m
+    input_series:
+      - series: 'payment_webhooks_total{job="sabai-api",provider="stripe",result="IGNORED_DUPLICATE"}'
+        values: "0+3x20"
+      - series: 'payment_webhooks_total{job="sabai-api",provider="stripe",result="REJECTED_UNKNOWN"}'
+        values: "0+1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: SabaiPaymentWebhookRejected
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SabaiPaymentWebhookFailed
+        exp_alerts: []
+
+  - name: failed webhook application fires after 5 minutes
+    interval: 1m
+    input_series:
+      - series: 'payment_webhooks_total{job="sabai-api",provider="mock",result="FAILED"}'
+        values: "0 1 2 3 4 5 6 7 8 9 10"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: SabaiPaymentWebhookFailed
+        exp_alerts:
+          - exp_labels: { severity: high, job: sabai-api, provider: mock }
+            exp_annotations:
+              summary: "Payment webhooks failing to apply (mock)"
+              description: "Verified events are failing inside the transaction; check API logs and the database."
+              runbook: "backend/docs/operations-runbook.md §6 (payment webhooks rejected)"
+
+  - name: crash loop
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="sabai-api",instance="api:9090"}'
+        values: "100 100 200 200 300 300 400 400"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: SabaiApiRestarting
+        exp_alerts:
+          - exp_labels: { severity: warning, job: sabai-api, instance: "api:9090" }
+            exp_annotations:
+              summary: "Sabai API restarted 3 times in 30 minutes"
+              description: "Crash loop or failing health check; check container logs and memory limits."
+              runbook: "backend/docs/operations-runbook.md §5 (deploy and rollback)"
+
+  - name: goroutine leak needs 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'go_goroutines{job="sabai-api",instance="api:9090"}'
+        values: "20000x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: SabaiApiGoroutineLeak
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: SabaiApiGoroutineLeak
+        exp_alerts:
+          - exp_labels: { severity: warning, job: sabai-api, instance: "api:9090" }
+            exp_annotations:
+              summary: "Sabai API has 20000 goroutines for 15 minutes"
+              description: "Likely stuck outbound calls (PSP, suppliers) or connections not closed."
+              runbook: "backend/docs/operations-runbook.md §2"
