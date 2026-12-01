@@ -36,4 +36,5 @@
 - [ ] Wallet, coin, rewards, affiliate, commissions, and promotions.
 - [ ] Chat, notifications, document storage, maps, live tracking, and AI adapters.
 - [ ] Admin operational flows, monitoring, backups, security tests, and deployment runbooks.
-
+- [x] Web prototype: Firebase Analytics behind PDPA opt-in consent (config from env, allow-listed events, withdraw in Settings).
+- [ ] Firebase follow-ups: restrict the web API key by HTTP referrer, privacy notice / RoPA entry for Google Analytics, decide whether the Flutter app needs analytics too.

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Banknote, Bell, ChevronRight, Globe, KeyRound, Lock, Palette, Trash2 } from 'lucide-react';
+import { Banknote, Bell, ChevronRight, Globe, KeyRound, Lock, Palette, Shield, Trash2 } from 'lucide-react';
 import { Chip, PrimaryButton, SecondaryButton, TextField, Toggle, TopBar } from '../../components/ui';
 
 export function SettingRow({ icon: Icon, label, hint, right, onClick, last }) {
@@ -19,7 +19,8 @@ export function SettingRow({ icon: Icon, label, hint, right, onClick, last }) {
     : <div style={style}>{inner}</div>;
 }
 
-export function SettingsScreen({ settings, onChange, onChangePassword, onDeleteAccount, onBack }) {
+/** `analytics` (optional): { granted, onChange(bool) } when Firebase Analytics is configured; withdrawing is one tap. */
+export function SettingsScreen({ settings, onChange, onChangePassword, onDeleteAccount, onBack, analytics = null }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const group = (title, children) => (
     <div>
@@ -40,6 +41,10 @@ export function SettingsScreen({ settings, onChange, onChangePassword, onDeleteA
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
       <TopBar title="การตั้งค่า" onBack={onBack} />
       <div className="scrollbar-hide" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 22 }}>
+        {analytics && group('ความเป็นส่วนตัว', (
+          <SettingRow icon={Shield} label="สถิติการใช้งาน (Google Analytics)" hint="ไม่ระบุตัวตน ปิดได้ทุกเมื่อ" last
+            right={<Toggle checked={analytics.granted} label="สถิติการใช้งาน" onChange={(v) => analytics.onChange(v)} />} />
+        ))}
         {group('ทั่วไป', (
           <>
             <SettingRow icon={Globe} label="ภาษา" last />
