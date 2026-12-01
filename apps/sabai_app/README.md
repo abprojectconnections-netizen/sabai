@@ -110,3 +110,8 @@ Console → **ฟีเจอร์ที่ปิดเปิดได้** app
 - Quantity goes from 1 up to the units left that day, and never above 20 (the server's limit per booking line). The unit price for the chosen day is shown for information only: the payable total still comes from the server after the booking is created.
 - The remaining count is a snapshot. If the day sells out between picking and paying, the booking answers 409 and the app says so ("ที่ว่างของวันที่เลือกไม่พอแล้ว…"). Coming back to the item screen reloads the calendar.
 - The mock repository simulates stock: 7 days from each item's next date, 5 units a day, the third day full, and units are taken when a booking is created.
+
+## Update: PromptPay QR with a real provider
+- With a real provider (Stripe sandbox) the booking is still `PENDING_PAYMENT` after checkout. The checkout screen then shows the provider's QR (`qr_flutter`, rendered on the device), the server amount and a countdown to the intent's expiry, and asks the server every 4 s (`GET /bookings/{id}`). Only the server's status moves it on: PAID shows the success view; FAILED or CANCELLED/EXPIRED show a message and allow a new booking. A network error keeps waiting; the "check now" button asks at once.
+- Fixed: a booking that came back CANCELLED or EXPIRED was shown as "จองสำเร็จ" (`isPaid` was "not PENDING_PAYMENT"); it now requires PAID / CONFIRMED / COMPLETED.
+

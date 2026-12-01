@@ -5,15 +5,19 @@ import '../../core/util/dates.dart';
 import '../../core/util/format.dart';
 import '../../data/models/models.dart';
 import '../../state/app_state.dart';
+import 'promptpay_wait.dart';
 
 class CheckoutScreen extends StatefulWidget {
-  const CheckoutScreen({super.key, required this.listing, required this.day, this.quantity = 1});
+  const CheckoutScreen({super.key, required this.listing, required this.day, this.quantity = 1, this.pollInterval = const Duration(seconds: 4)});
 
   final Listing listing;
 
   /// The service date picked on the detail screen (unit price there is display only).
   final AvailabilityDay day;
   final int quantity;
+
+  /// How often the PromptPay wait asks the server (tests use a shorter interval).
+  final Duration pollInterval;
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
@@ -26,6 +30,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final r = await context.read<AppState>().pay(widget.listing,
         serviceDate: widget.day.date, quantity: widget.quantity, simulateFailure: simulateFailure);
     if (mounted) setState(() => _result = r);
+  }
+
+  /// The server reported a final status while the QR was shown: show it, and refresh bookings and wallet.
+  void _onFinal(CheckoutResult pending, BookingStatusSnapshot s) {
+    setState(() => _result = pending.withServerStatus(s));
+    context.read<AppState>().refreshAccount();
   }
 
   Future<void> _retry({bool simulateFailure = false}) {
@@ -60,10 +70,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 child: Text('SANDBOX: ผู้ให้บริการชำระเงินเป็นระบบจำลองบนเซิร์ฟเวอร์ทดสอบ ไม่มีการตัดเงินจริง',
                     key: Key('sandboxNotice')),
               ),
+          ] else if (result.awaitsQrPayment) ...[
+            PromptPayWait(
+              key: ValueKey(result.bookingId),
+              result: result,
+              check: state.repository.bookingStatus,
+              onFinal: (s) => _onFinal(result, s),
+              pollInterval: widget.pollInterval,
+            ),
           ] else if (result.paymentFailed) ...[
             Text('การชำระเงินไม่สำเร็จ', key: const Key('paymentFailed'), style: Theme.of(context).textTheme.headlineSmall),
             Text('รหัสการจอง ${result.bookingCode}'),
             const Text('การจองนี้ยังไม่ได้ชำระและจะหมดอายุเอง ไม่มีการตัดเงิน ลองชำระใหม่ได้ (จะสร้างรายการจองใหม่)'),
+          ] else if (result.outcome == PaymentOutcome.expired) ...[
+            Text('หมดเวลาชำระเงิน', key: const Key('paymentExpired'), style: Theme.of(context).textTheme.headlineSmall),
+            const Text('การจองถูกยกเลิกและที่ว่างถูกคืนแล้ว ไม่มีการตัดเงิน ลองชำระใหม่ได้ (จะสร้างรายการจองใหม่)'),
           ] else if (result.isPaid) ...[
             Text('จองสำเร็จ', style: Theme.of(context).textTheme.headlineSmall),
             Text('รหัสการจอง ${result.bookingCode}', key: const Key('bookingCode')),
@@ -82,7 +103,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: result == null || result.paymentFailed
+          child: result == null || result.paymentFailed || result.outcome == PaymentOutcome.expired
               ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   FilledButton(
                     key: const Key('payButton'),

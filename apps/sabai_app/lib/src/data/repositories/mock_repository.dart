@@ -65,6 +65,13 @@ class MockRepository implements AppRepository {
   @override
   Future<List<Listing>> listings() async => _catalog;
 
+  @override
+  Future<BookingStatusSnapshot> bookingStatus(String bookingId) async {
+    final b = _bookings.firstWhere((x) => x.id == bookingId,
+        orElse: () => throw const ApiError(code: 'NOT_FOUND', message: 'booking not found', status: 404));
+    return BookingStatusSnapshot(status: b.serverStatus, bookingCode: b.code, payableTotal: b.amount);
+  }
+
   /// Simulated stock per "itemId|date": 7 days from the item's next available date, 5 units a day, and the third
   /// day sold out so the calendar shows a full day. A booking takes units at creation (like the server's hold).
   final Map<String, int> _stock = {};
