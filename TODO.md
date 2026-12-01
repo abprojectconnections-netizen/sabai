@@ -14,9 +14,9 @@
 
 - [x] Persist account registration in MySQL with a bcrypt password hash.
 - [x] Implement signed JWT issue; authentication middleware is the next API security task.
-- [ ] Persist and list trips for the authenticated user.
-- [ ] Connect Flutter login and trip-planner UI to live endpoints.
-- [ ] Add unit and integration tests for this slice.
+- [x] Persist and list trips for the authenticated user.
+- [x] Connect Flutter login and trip-planner UI to live endpoints.
+- [x] Add unit and integration tests for this slice.
 
 ## Delivery backlog
 
@@ -41,7 +41,9 @@
 - [x] Operations alerts: `GET /admin/ops/alerts` (refund.approve / settlement.review / audit.read) + Flutter admin screen: late payments not refunded, PSP refunds stuck > 3 days, failed refunds awaiting retry, rejected verified webhooks, holds not released.
 - [x] Flutter: pubspec.lock committed, `--enforce-lockfile`, osv-scanner in CI (no findings).
 - [x] Prometheus metrics on a separate listener (`METRICS_ADDR`): HTTP requests/latency by route template, in-flight, webhook results, Go runtime.
-- [ ] Still open: dashboards + alert rules in the monitoring stack, production backup schedule + monthly restore drill, DAST / security tests, further admin operational flows (e.g. acting on alerts from the console).
+- [x] Monitoring as code: Prometheus alert rules (promtool unit-tested), Grafana dashboard, local `--profile monitoring`, CI check that rules/panels only use exported metrics.
+- [x] Ops alerts: staff retry failed refunds from the console (confirmation, audited per person, never for one's own booking).
+- [ ] Still open: Alertmanager routing per environment (who gets paged), production backup schedule + monthly restore drill, DAST / security tests.
 - [ ] Legacy root Flutter app (`lib/`, root `pubspec.yaml`, talks to PostgreSQL directly): retire or migrate? (owner decision; TODO line about PortalRepository refers to it).
 - [x] Web prototype: Firebase Analytics behind PDPA opt-in consent (config from env, allow-listed events, withdraw in Settings).
 - [ ] Firebase follow-ups: restrict the web API key by HTTP referrer, privacy notice / RoPA entry for Google Analytics, decide whether the Flutter app needs analytics too.

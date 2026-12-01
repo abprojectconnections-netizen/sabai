@@ -30,6 +30,7 @@ func Register(public, secured *gin.RouterGroup, d Deps) {
 	user := auth.RequirePermission("booking.create")
 	secured.POST("/bookings", user, createBooking(bs, d))
 	secured.POST("/payments/intents", user, createIntent(ps))
+	metrics.Default.InitWebhooks(ps.ProviderCode(), payment.WebhookResults()...)
 	public.POST("/webhooks/payments", webhook(ps))
 	registerDev(secured, d, ps)
 	RegisterRefunds(secured, d)

@@ -93,6 +93,19 @@ func (r *Registry) Webhook(provider, result string) {
 	r.mu.Unlock()
 }
 
+// InitWebhooks exposes payment_webhooks_total at 0 for each result before the first webhook arrives. Prometheus'
+// increase() needs a previous sample, so without this the FIRST rejected webhook after a start would never alert.
+func (r *Registry) InitWebhooks(provider string, results ...string) {
+	r.mu.Lock()
+	for _, res := range results {
+		k := [2]string{provider, res}
+		if _, ok := r.webhooks[k]; !ok {
+			r.webhooks[k] = 0
+		}
+	}
+	r.mu.Unlock()
+}
+
 func esc(v string) string {
 	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(v)
 }

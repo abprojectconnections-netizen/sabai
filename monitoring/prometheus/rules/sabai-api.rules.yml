@@ -1,0 +1,87 @@
+# Alert rules for the Sabai API. Thresholds are starting points (operations runbook §2); tune with real traffic.
+# Every alert names a runbook section in its annotations. Unit tests: sabai-api.rules.test.yml (promtool test rules).
+groups:
+  - name: sabai-api
+    rules:
+      - alert: SabaiApiDown
+        expr: up{job="sabai-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sabai API metrics endpoint unreachable on {{ $labels.instance }}"
+          description: "Prometheus cannot scrape the API for 2 minutes: the process is down or the network is broken."
+          runbook: "backend/docs/operations-runbook.md §1 (health) and §5 (deploy and rollback)"
+
+      - alert: SabaiApiHighErrorRate
+        # Over 1% of requests answered 5xx for 10 minutes, ignoring near-idle periods (< 0.1 req/s).
+        expr: |
+          (
+            sum by (job) (rate(http_requests_total{job="sabai-api",status=~"5.."}[5m]))
+            /
+            sum by (job) (rate(http_requests_total{job="sabai-api"}[5m]))
+          ) > 0.01
+          and
+          sum by (job) (rate(http_requests_total{job="sabai-api"}[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: high
+        annotations:
+          summary: "Sabai API 5xx ratio above 1% ({{ $value | humanizePercentage }})"
+          description: "Check /ready and the API logs by request_id; the dashboard's error panel shows which route."
+          runbook: "backend/docs/operations-runbook.md §2"
+
+      - alert: SabaiApiSlow
+        # p95 latency over 1 s for 10 minutes (requests that matched no route excluded).
+        expr: |
+          histogram_quantile(0.95,
+            sum by (job, le) (rate(http_request_duration_seconds_bucket{job="sabai-api",route!="unmatched"}[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sabai API p95 latency above 1 s ({{ $value | humanizeDuration }})"
+          description: "Usually the database: look for lock waits (bookings, refunds) and slow queries."
+          runbook: "backend/docs/operations-runbook.md §2"
+
+      - alert: SabaiPaymentWebhookRejected
+        # A signed-webhook failure is either a wrong STRIPE_WEBHOOK_SECRET after a rotation or someone forging events.
+        # Payments then stay unconfirmed, so this fires on the first one.
+        expr: sum by (job, provider, result) (increase(payment_webhooks_total{job="sabai-api",result=~"REJECTED_SIGNATURE|REJECTED_REPLAY"}[15m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Payment webhooks rejected: {{ $labels.result }} from {{ $labels.provider }}"
+          description: "Bad signatures are never stored in the database; this metric is the only record. Check the webhook secret first."
+          runbook: "backend/docs/operations-runbook.md §6 (payment webhooks rejected)"
+
+      - alert: SabaiPaymentWebhookFailed
+        # Verified webhooks that could not be applied (the PSP will retry, but repeated failures delay confirmations).
+        expr: sum by (job, provider) (increase(payment_webhooks_total{job="sabai-api",result="FAILED"}[15m])) > 0
+        for: 5m
+        labels:
+          severity: high
+        annotations:
+          summary: "Payment webhooks failing to apply ({{ $labels.provider }})"
+          description: "Verified events are failing inside the transaction; check API logs and the database."
+          runbook: "backend/docs/operations-runbook.md §6 (payment webhooks rejected)"
+
+      - alert: SabaiApiRestarting
+        expr: changes(process_start_time_seconds{job="sabai-api"}[30m]) > 2
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sabai API restarted {{ $value }} times in 30 minutes"
+          description: "Crash loop or failing health check; check container logs and memory limits."
+          runbook: "backend/docs/operations-runbook.md §5 (deploy and rollback)"
+
+      - alert: SabaiApiGoroutineLeak
+        expr: go_goroutines{job="sabai-api"} > 10000
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sabai API has {{ $value }} goroutines for 15 minutes"
+          description: "Likely stuck outbound calls (PSP, suppliers) or connections not closed."
+          runbook: "backend/docs/operations-runbook.md §2"
