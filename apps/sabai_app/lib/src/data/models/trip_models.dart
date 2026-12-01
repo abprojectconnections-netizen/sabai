@@ -1,4 +1,5 @@
 /// Trips, days and activities (backend: /trips). Dates are ISO `YYYY-MM-DD`; activity times are `HH:MM` or empty.
+library;
 
 class Activity {
   const Activity({

@@ -32,9 +32,9 @@ class _FlightsScreenState extends State<FlightsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            key: const Key('flightsSandboxNotice'),
-            child: const Padding(
+          const Card(
+            key: Key('flightsSandboxNotice'),
+            child: Padding(
               padding: EdgeInsets.all(12),
               child: Text('ระบบทดสอบ (SANDBOX): เที่ยวบินเหล่านี้เป็นข้อมูลจำลอง ไม่ใช่ตั๋วจริง '
                   'การชำระเงินเป็นการจำลอง ไม่มีการตัดเงินจริง'),
@@ -74,7 +74,7 @@ class _FlightsScreenState extends State<FlightsScreen> {
   Widget _airportMenu(Key key, String label, String? value, List<String> airports, ValueChanged<String?> onChanged) {
     return DropdownButtonFormField<String?>(
       key: key,
-      value: value,
+      initialValue: value,
       isExpanded: true,
       decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
       items: [

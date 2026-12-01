@@ -1,4 +1,5 @@
 /// Notifications and reviews (backend: /notifications, /reviews).
+library;
 
 class AppNotification {
   const AppNotification({

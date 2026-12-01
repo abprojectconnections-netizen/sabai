@@ -1,4 +1,5 @@
 /// Community posts and saved coupons (backend: /community, /coupons).
+library;
 
 class CommunityPost {
   const CommunityPost({
