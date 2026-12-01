@@ -145,6 +145,10 @@ class AccountInfo {
 
   bool get canViewDashboard => canManageUsers || canReadAudit || permissions.contains('portal.read');
 
+  /// Operations alerts (late payments, stuck or failed PSP refunds, rejected webhooks, unreleased holds):
+  /// refund.approve, settlement.review or audit.read, the same rule as the server.
+  bool get canViewOpsAlerts => canReadAudit || permissions.contains('refund.approve') || permissions.contains('settlement.review');
+
   /// booking.manage / support.manage / partner.review: the staff work queues (a role may hold only some of them).
   bool get canManageBookings => permissions.contains('booking.manage');
   bool get canManageDisputes => permissions.contains('support.manage');
@@ -155,7 +159,7 @@ class AccountInfo {
   bool get hasStaffQueues => canManageBookings || canManageDisputes || canReviewPartners;
 
   /// Whether the admin console has anything to show this person.
-  bool get hasAdminConsole => canManageUsers || canReadAudit || canManageConfig;
+  bool get hasAdminConsole => canManageUsers || canReadAudit || canManageConfig || canViewOpsAlerts;
 
   factory AccountInfo.fromJson(Map<String, dynamic> j) {
     List<String> strings(Object? v) => v is List ? v.map((e) => e.toString()).toList() : const [];
