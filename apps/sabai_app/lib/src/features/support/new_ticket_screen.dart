@@ -74,7 +74,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 key: const Key('ticketCategoryField'),
-                value: _category,
+                initialValue: _category,
                 decoration: const InputDecoration(labelText: 'หมวดหมู่'),
                 items: [for (final e in supportCategoriesTh.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                 onChanged: (v) => setState(() => _category = v ?? 'OTHER'),

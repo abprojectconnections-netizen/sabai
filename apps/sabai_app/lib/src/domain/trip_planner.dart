@@ -1,5 +1,6 @@
 /// Rule-based itinerary templates. This is NOT artificial intelligence and does not know opening hours,
 /// distances or prices: it only lays out a sensible starter day plan for the user to edit.
+library;
 
 class PlannedItem {
   const PlannedItem({required this.time, required this.text});

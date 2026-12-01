@@ -87,9 +87,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            key: const Key('plannerNotice'),
-            child: const Padding(
+          const Card(
+            key: Key('plannerNotice'),
+            child: Padding(
               padding: EdgeInsets.all(12),
               child: Text('แผนตัวอย่างจากแม่แบบ ไม่ใช่ AI และไม่ตรวจเวลาเปิด-ปิด ระยะทาง หรือค่าใช้จ่ายจริง '
                   'ปรับแก้ได้หลังบันทึกเป็นทริป'),

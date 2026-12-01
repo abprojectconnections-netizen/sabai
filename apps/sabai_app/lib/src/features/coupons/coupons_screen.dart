@@ -46,9 +46,9 @@ class _CouponsScreenState extends State<CouponsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            key: const Key('couponNotice'),
-            child: const Padding(
+          const Card(
+            key: Key('couponNotice'),
+            child: Padding(
               padding: EdgeInsets.all(12),
               child: Text('ตอนนี้บันทึกคูปองไว้ดูได้อย่างเดียว ยังใช้ลดราคาในแอปไม่ได้'),
             ),
