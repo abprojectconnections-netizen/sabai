@@ -34,7 +34,7 @@ func main() {
 	}
 
 	router := gin.New()
-	router.Use(gin.Logger(), gin.Recovery(), httpapi.Metrics(metrics.Default), httpapi.CORS(os.Getenv("CORS_ALLOWED_ORIGINS")), httpapi.RequestID())
+	router.Use(gin.Logger(), gin.Recovery(), httpapi.Metrics(metrics.Default), httpapi.CORS(os.Getenv("CORS_ALLOWED_ORIGINS")), httpapi.SecurityHeaders(), httpapi.RequestID())
 	dsn := os.Getenv("MYSQL_DSN")
 	if dsn == "" {
 		log.Fatal("MYSQL_DSN is required")

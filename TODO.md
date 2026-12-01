@@ -43,7 +43,7 @@
 - [x] Prometheus metrics on a separate listener (`METRICS_ADDR`): HTTP requests/latency by route template, in-flight, webhook results, Go runtime.
 - [x] Monitoring as code: Prometheus alert rules (promtool unit-tested), Grafana dashboard, local `--profile monitoring`, CI check that rules/panels only use exported metrics.
 - [x] Ops alerts: staff retry failed refunds from the console (confirmation, audited per person, never for one's own booking).
-- [x] DAST: weekly + per-PR ZAP API scan of every OpenAPI operation (anonymous and signed-in customer); Medium/High fail unless accepted with reason + expiry (`security/zap/accepted.yml`).
+- [x] DAST: weekly + per-PR ZAP API scan of every OpenAPI operation (anonymous and signed-in customer); Medium/High fail unless accepted with reason + expiry (`security/zap/accepted.yml`). First run: no Medium/High; the two Low findings (nosniff, CORP) fixed with a security-headers middleware.
 - [ ] Still open: Alertmanager routing per environment (who gets paged), production backup schedule + monthly restore drill.
 - [ ] Object storage for uploads/documents (owner decision): S3-compatible store for local/staging (e.g. SeaweedFS, Garage, or a maintained MinIO build) and the production provider. Nothing uses it yet.
 - [ ] Legacy root Flutter app (`lib/`, root `pubspec.yaml`, talks to PostgreSQL directly): retire or migrate? (owner decision; TODO line about PortalRepository refers to it).
