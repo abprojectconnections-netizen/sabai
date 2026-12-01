@@ -1,7 +1,8 @@
 .dart_tool/
 .packages
 build/
-pubspec.lock
+# pubspec.lock IS committed: this is an app (reproducible builds; CI uses --enforce-lockfile and scans it).
+!pubspec.lock
 .flutter-plugins
 .flutter-plugins-dependencies
 *.iml
