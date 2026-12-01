@@ -21,7 +21,8 @@
     "check": "npm run lint && npm run test && npm run build"
   },
   "dependencies": {
-    "firebase": "^13.4.0",
+    "@firebase/analytics": "^0.10.26",
+    "@firebase/app": "^0.16.7",
     "lucide-react": "^1.59.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",

@@ -17,6 +17,17 @@ jobs:
         run: bash scripts/check-config.sh && bash -n database/backup.sh database/restore.sh scripts/local.sh
       - run: npx --yes @apidevtools/swagger-cli@4 validate docs/openapi.yaml docs/openapi-financial-draft.yaml
 
+  vulnerabilities:
+    # Known vulnerabilities that the code actually reaches (Go standard library and modules). Fails the build on any finding.
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.23.x' }
+      - run: go version
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
   integration:
     # Runs the SQL against a real MySQL 8.4 (the version docker-compose uses); sqlmock cannot prove the SQL is valid.
     runs-on: ubuntu-latest

@@ -47,7 +47,9 @@ export function sanitizeEvent(name, params = {}) {
   return out;
 }
 
-const defaultLoader = () => Promise.all([import('firebase/app'), import('firebase/analytics')]);
+// Modular packages only (@firebase/app + @firebase/analytics): the umbrella `firebase` package also installs Firestore and
+// gRPC, which this app does not use and which carried known vulnerabilities.
+const defaultLoader = () => Promise.all([import('@firebase/app'), import('@firebase/analytics')]);
 
 /**
  * @param {{ firebase: object | null, storage?: Storage, loader?: () => Promise<[any, any]> }} opts
