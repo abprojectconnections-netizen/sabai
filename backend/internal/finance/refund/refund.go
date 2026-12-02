@@ -540,3 +540,14 @@ func (s *Service) StatusOf(ctx context.Context, refundID string) (string, error)
 	}
 	return st, nil
 }
+
+// ApprovalLimit is the largest refund the given roles may approve (nil = no upper limit), and ok=false when none of
+// the roles may approve refunds at all. It is what Decide enforces, exposed so a queue can show only decidable rows.
+func ApprovalLimit(ctx context.Context, db *sql.DB, roles map[string]bool) (limit *money.Amount, ok bool, err error) {
+	lim, err := limits(ctx, db)
+	if err != nil {
+		return nil, false, err
+	}
+	limit, ok = bestLimit(lim, roles)
+	return limit, ok, nil
+}

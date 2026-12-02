@@ -775,6 +775,37 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Refund is in the wrong state" }
         '503': { $ref: '#/components/responses/FinancialDisabled' }
+  /portal/refunds:
+    get:
+      summary: "FINANCE: refund work queue (needs refund.review or refund.approve)"
+      description: >-
+        Oldest first. Every row has `actions` for THIS caller (approve, reject, execute), computed with the rules the
+        action endpoints enforce: approval limit, never one's own refund, retry only after a PSP failure.
+        `approval_limit` is the caller's limit ("" = no upper limit, null = may not approve).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, pattern: '^[A-Za-z_]{1,30}$' } }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200': { description: "data: { items: [{id, booking_id, booking_code, status, psp_refund_status, method, reason_code, reason_text, requested_amount, calculated_amount, approved_amount, currency, risk_flag, requested_by_email, created_at, actions}], total, limit, offset, approval_limit }" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /portal/settlements:
+    get:
+      summary: "FINANCE: partner settlement batches (needs settlement.review or settlement.approve)"
+      description: >-
+        Newest period first. `actions` for THIS caller: review (CALCULATED), approve (UNDER_REVIEW, only for someone
+        who neither created nor reviewed the batch), payout (APPROVED or FAILED).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, pattern: '^[A-Za-z_]{1,30}$' } }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200': { description: "data: { items: [{id, partner_id, partner_name, period_from, period_to, currency, gross_sales, commission_total, fees_total, refunds_total, net_amount, status, on_hold_reason, created_at, actions}], total, limit, offset }" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /portal/refunds/{id}/approve:
     post:
       summary: Approve a refund (requires `refund.approve`)
