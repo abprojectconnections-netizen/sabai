@@ -42,9 +42,10 @@ const _disputeFilters = [('', 'ทั้งหมด'), ('OPEN', 'เปิด�
 const _ticketFilters = [('', 'ทั้งหมด'), ('OPEN', 'รอเจ้าหน้าที่'), ('IN_PROGRESS', 'กำลังดำเนินการ'), ('RESOLVED', 'แก้ไขแล้ว'), ('CLOSED', 'ปิดแล้ว')];
 const _partnerFilters = [('', 'ทั้งหมด'), ('PENDING', 'รอดำเนินการ'), ('APPROVED', 'อนุมัติแล้ว'), ('SUSPENDED', 'ถูกระงับ'), ('REJECTED', 'ปฏิเสธ')];
 
-/// Shared frame of a queue: optional header, status chips, then loading / error / empty / list with "load more".
-class _QueueView<T> extends StatelessWidget {
-  const _QueueView({
+/// Shared frame of a work queue (staff and finance): optional header, status chips, then loading / error / empty / list
+/// with "load more".
+class WorkQueueView<T> extends StatelessWidget {
+  const WorkQueueView({
     required this.name,
     required this.state,
     required this.filters,
@@ -203,7 +204,7 @@ class _BookingsTabState extends State<_BookingsTab> {
   Widget build(BuildContext context) {
     final c = context.watch<StaffQueuesController>();
     final canDispute = context.watch<AppState>().account.canManageDisputes;
-    return _QueueView<QueueBooking>(
+    return WorkQueueView<QueueBooking>(
       name: 'bookings',
       state: c.bookings,
       filters: _bookingFilters,
@@ -280,7 +281,7 @@ class _DisputesTabState extends State<_DisputesTab> {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<StaffQueuesController>();
-    return _QueueView<QueueDispute>(
+    return WorkQueueView<QueueDispute>(
       name: 'disputes',
       state: c.disputes,
       filters: _disputeFilters,
@@ -340,7 +341,7 @@ class _PartnersTabState extends State<_PartnersTab> {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<StaffQueuesController>();
-    return _QueueView<QueuePartner>(
+    return WorkQueueView<QueuePartner>(
       name: 'partners',
       state: c.partners,
       filters: _partnerFilters,
@@ -492,7 +493,7 @@ class _TicketsTabState extends State<_TicketsTab> {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<StaffQueuesController>();
-    return _QueueView<QueueTicket>(
+    return WorkQueueView<QueueTicket>(
       name: 'tickets',
       state: c.tickets,
       filters: _ticketFilters,

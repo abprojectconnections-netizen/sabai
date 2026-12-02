@@ -5,6 +5,7 @@ import '../../state/app_state.dart';
 import '../admin/admin_console_screen.dart';
 import '../auth/login_screen.dart';
 import '../coupons/coupons_screen.dart';
+import '../finance/finance_screen.dart';
 import '../reviews/my_reviews_screen.dart';
 import '../staff/moderation_screen.dart';
 import '../staff/staff_queues_screen.dart';
@@ -87,6 +88,15 @@ class ProfileScreen extends StatelessWidget {
             subtitle: const Text('การจอง ข้อพิพาท พาร์ตเนอร์'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StaffQueuesScreen())),
+          ),
+        if (state.signedIn && state.account.hasFinance)
+          ListTile(
+            key: const Key('financeTile'),
+            leading: const Icon(Icons.payments_outlined),
+            title: const Text('การเงิน'),
+            subtitle: const Text('คำขอคืนเงิน รอบจ่ายพาร์ตเนอร์'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FinanceScreen())),
           ),
         if (state.signedIn && state.account.canModerateCommunity)
           ListTile(

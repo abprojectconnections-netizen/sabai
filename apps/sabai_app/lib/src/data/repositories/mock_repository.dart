@@ -2,6 +2,7 @@ import '../../core/errors/api_error.dart';
 import '../models/admin_models.dart';
 import '../models/community_models.dart';
 import '../models/engagement_models.dart';
+import '../models/finance_models.dart';
 import '../models/models.dart';
 import '../models/staff_models.dart';
 import '../models/support_models.dart';
@@ -509,7 +510,7 @@ class MockRepository implements AppRepository {
         reasons: ['MISLEADING']),
   ];
 
-  /// In the offline mock, an address starting with "staff@" simulates a Staff member (moderation and all work queues), "officer@" a Booking Officer (bookings and disputes), "admin@" a System Admin, "auditor@" an Auditor and "finance@" a Finance Manager (refunds).
+  /// In the offline mock, an address starting with "staff@" simulates a Staff member (moderation and all work queues), "officer@" a Booking Officer (bookings and disputes), "admin@" a System Admin, "auditor@" an Auditor, "refund@" a Refund Officer (limit 5,000) and "finance@" a Finance Manager (refunds, settlements).
   @override
   Future<AccountInfo> accountInfo() async {
     _requireSignIn();
@@ -527,6 +528,9 @@ class MockRepository implements AppRepository {
       return const AccountInfo(roles: ['ADMIN'], permissions: ['user.manage', 'config.manage', 'role.request', 'role.approve']);
     }
     if (_email.startsWith('auditor@')) return const AccountInfo(roles: ['AUDITOR'], permissions: ['audit.read', 'portal.read']);
+    if (_email.startsWith('refund@')) {
+      return const AccountInfo(roles: ['REFUND_OFFICER'], permissions: ['portal.read', 'refund.review', 'refund.approve']);
+    }
     if (_email.startsWith('finance@')) {
       return const AccountInfo(
           roles: ['FINANCE_MANAGER'], permissions: ['portal.read', 'refund.review', 'refund.approve', 'settlement.review', 'settlement.approve']);
@@ -775,6 +779,111 @@ class MockRepository implements AppRepository {
   }
 
   bool _mockRefundRetried = false;
+
+  // ---- finance queues (same rules as the server: limits by role, never one's own refund, separation of duties) ----
+
+  final List<Map<String, Object?>> _mockRefunds = [
+    {'id': 'mock-refund-2', 'booking': 'SB-24017', 'status': 'UNDER_REVIEW', 'amount': '4200.00', 'reason': 'CUSTOMER_CANCEL', 'by': 'somchai@example.com', 'at': '2030-01-11T08:30:00Z'},
+    {'id': 'mock-refund-3', 'booking': 'SB-24021', 'status': 'UNDER_REVIEW', 'amount': '12500.00', 'reason': 'SUPPLIER_CANCEL', 'by': 'malee@example.com', 'at': '2030-01-11T10:05:00Z', 'risk': true},
+    {'id': 'mock-refund-4', 'booking': 'SB-23988', 'status': 'COMPLETED', 'amount': '800.00', 'reason': 'CUSTOMER_CANCEL', 'by': 'anan@example.com', 'at': '2030-01-08T14:00:00Z'},
+  ];
+
+  final List<Map<String, Object?>> _mockSettlements = [
+    {'id': 'mock-batch-1', 'partner': 'ตัวอย่างทัวร์แอนด์เทรเวล', 'from': '2029-12-01', 'to': '2029-12-31', 'gross': '29000.00', 'commission': '1450.00', 'refunds': '0.00', 'net': '27550.00', 'status': 'CALCULATED', 'createdBy': 'system', 'reviewedBy': null},
+    {'id': 'mock-batch-2', 'partner': 'สมุยไดฟ์ (ข้อมูลทดสอบ)', 'from': '2029-12-01', 'to': '2029-12-31', 'gross': '12000.00', 'commission': '600.00', 'refunds': '1000.00', 'net': '10400.00', 'status': 'UNDER_REVIEW', 'createdBy': 'system', 'reviewedBy': 'other-reviewer@example.com'},
+  ];
+
+  String? _mockApprovalLimit(AccountInfo a) {
+    if (a.roles.contains('CFO_CEO')) return '';
+    if (a.roles.contains('FINANCE_MANAGER')) return '50000.00';
+    if (a.roles.contains('REFUND_OFFICER')) return '5000.00';
+    return null;
+  }
+
+  FinanceRefund _toRefund(Map<String, Object?> r, AccountInfo a) {
+    final limit = a.canApproveRefunds ? _mockApprovalLimit(a) : null;
+    final amount = r['amount']! as String;
+    final own = r['by'] == _email;
+    final actions = <String>[];
+    if (limit != null && !own && (r['status'] == 'UNDER_REVIEW' || r['status'] == 'REQUESTED')) {
+      if (limit.isEmpty || double.parse(amount) <= double.parse(limit)) actions.add('approve');
+      actions.add('reject');
+    }
+    return FinanceRefund(
+      id: r['id']! as String, bookingId: 'booking-${r['booking']}', bookingCode: r['booking']! as String, status: r['status']! as String,
+      method: 'ORIGINAL_METHOD', reasonCode: r['reason']! as String, requestedAmount: amount, calculatedAmount: amount,
+      currency: 'THB', riskFlag: r['risk'] == true, requestedByEmail: r['by']! as String, createdAt: r['at']! as String, actions: actions,
+    );
+  }
+
+  @override
+  Future<RefundPage> financeRefunds({String status = '', int offset = 0, int limit = 20}) async {
+    _requireSignIn();
+    final a = _account();
+    if (!a.canViewRefundQueue) throw const ApiError(code: 'FORBIDDEN', message: 'forbidden', status: 403);
+    final all = [for (final r in _mockRefunds) if (status.isEmpty || r['status'] == status) _toRefund(r, a)];
+    final page = _page(all, offset, limit);
+    return RefundPage(items: page.items, total: page.total, approvalLimit: a.canApproveRefunds ? _mockApprovalLimit(a) : null);
+  }
+
+  @override
+  Future<String> decideRefund({required String id, required bool approve, String reason = ''}) async {
+    _requireSignIn();
+    final a = _account();
+    if (!a.canApproveRefunds) throw const ApiError(code: 'FORBIDDEN', message: 'forbidden', status: 403);
+    final r = _mockRefunds.where((x) => x['id'] == id).firstOrNull;
+    if (r == null) throw const ApiError(code: 'NOT_FOUND', message: 'not found', status: 404);
+    final allowed = _toRefund(r, a).actions;
+    if (!allowed.contains(approve ? 'approve' : 'reject')) {
+      if (r['status'] != 'UNDER_REVIEW') throw const ApiError(code: 'CONFLICT', message: 'refund was already decided', status: 409);
+      throw const ApiError(code: 'FORBIDDEN', message: 'above your approval limit or your own refund', status: 403);
+    }
+    r['status'] = approve ? 'COMPLETED' : 'REJECTED';
+    return r['status']! as String;
+  }
+
+  FinanceSettlement _toSettlement(Map<String, Object?> s, AccountInfo a) {
+    final actions = <String>[];
+    final st = s['status'];
+    final perms = a.permissions;
+    if (st == 'CALCULATED' && perms.contains('settlement.review')) actions.add('review');
+    if (st == 'UNDER_REVIEW' && perms.contains('settlement.approve') && s['createdBy'] != _email && s['reviewedBy'] != _email) actions.add('approve');
+    if ((st == 'APPROVED' || st == 'FAILED') && perms.contains('settlement.approve')) actions.add('payout');
+    return FinanceSettlement(
+      id: s['id']! as String, partnerId: 'partner-${s['id']}', partnerName: s['partner']! as String, periodFrom: s['from']! as String,
+      periodTo: s['to']! as String, currency: 'THB', grossSales: s['gross']! as String, commissionTotal: s['commission']! as String,
+      feesTotal: '0.00', refundsTotal: s['refunds']! as String, netAmount: s['net']! as String, status: st! as String,
+      createdAt: '2030-01-02T01:00:00Z', actions: actions,
+    );
+  }
+
+  @override
+  Future<StaffPage<FinanceSettlement>> financeSettlements({String status = '', int offset = 0, int limit = 20}) async {
+    _requireSignIn();
+    final a = _account();
+    if (!a.canViewSettlements) throw const ApiError(code: 'FORBIDDEN', message: 'forbidden', status: 403);
+    return _page([for (final s in _mockSettlements) if (status.isEmpty || s['status'] == status) _toSettlement(s, a)], offset, limit);
+  }
+
+  @override
+  Future<void> settlementAction({required String id, required String action}) async {
+    _requireSignIn();
+    final a = _account();
+    final s = _mockSettlements.where((x) => x['id'] == id).firstOrNull;
+    if (s == null) throw const ApiError(code: 'NOT_FOUND', message: 'not found', status: 404);
+    if (!_toSettlement(s, a).actions.contains(action)) {
+      throw const ApiError(code: 'CONFLICT', message: 'not allowed in this state or by the same person', status: 409);
+    }
+    switch (action) {
+      case 'review':
+        s['status'] = 'UNDER_REVIEW';
+        s['reviewedBy'] = _email;
+      case 'approve':
+        s['status'] = 'APPROVED';
+      case 'payout':
+        s['status'] = 'PAID';
+    }
+  }
 
   /// Same rules as the server: refund.approve only, an APPROVED refund only (409 otherwise). The mock PSP accepts the
   /// new attempt as pending, so the alert clears and the refund is PROCESSING.
