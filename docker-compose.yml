@@ -10,7 +10,9 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -proot"]
+      # TCP, not the socket: on first boot the image runs a temporary server with networking off, which already
+      # answers on the socket; "healthy" must mean other containers can connect.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --protocol=TCP -uroot -proot"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -33,12 +35,9 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["6380:6379"]
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment: { MINIO_ROOT_USER: minioadmin, MINIO_ROOT_PASSWORD: minioadmin }
-    ports: ["9000:9000", "9001:9001"]
-    volumes: ["minio_data:/data"]
+  # Object storage: no service yet. The API does not use one today, and minio/minio can no longer be pulled (MinIO
+  # withdrew its public images in September 2026; the last one has a known high-severity CVE). Pick an S3-compatible
+  # store before building uploads (TODO.md). An existing minio_data volume is left untouched on your machine.
   api:
     build: ./backend
     environment:
@@ -71,8 +70,6 @@ services:
       migrate:
         condition: service_completed_successfully
       redis:
-        condition: service_started
-      minio:
         condition: service_started
   # Scheduled jobs (today: release inventory held by bookings whose payment window expired, every minute).
   # Without it, unpaid bookings keep their units sold and the catalogue slowly shows false "sold out" days.
@@ -124,6 +121,5 @@ services:
         condition: service_started
 volumes:
   mysql_data:
-  minio_data:
   prometheus_data:
   grafana_data:

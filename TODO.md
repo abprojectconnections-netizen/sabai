@@ -5,10 +5,10 @@
 - [x] Core MySQL schema: 95 tables and 37 foreign-key relationships.
 - [x] Go/Gin starter: request IDs, response envelope, Auth and Trip routes.
 - [x] OpenAPI baseline contract.
-- [x] Docker Compose: MySQL, Redis, MinIO, and API.
+- [x] Docker Compose: MySQL, Redis, and API (MinIO removed 2026-12: images withdrawn upstream, never used by the API).
 - [x] Flutter API client with Auth and Trip repositories.
 - [x] Architecture, requirements, and developer documentation.
-- [x] Docker verification: MySQL migration applied (95 tables), Redis, MinIO, and API healthy.
+- [x] Docker verification: MySQL migration applied (95 tables), Redis and API healthy.
 
 ## Current vertical slice — Authentication and trips
 
@@ -43,7 +43,9 @@
 - [x] Prometheus metrics on a separate listener (`METRICS_ADDR`): HTTP requests/latency by route template, in-flight, webhook results, Go runtime.
 - [x] Monitoring as code: Prometheus alert rules (promtool unit-tested), Grafana dashboard, local `--profile monitoring`, CI check that rules/panels only use exported metrics.
 - [x] Ops alerts: staff retry failed refunds from the console (confirmation, audited per person, never for one's own booking).
-- [ ] Still open: Alertmanager routing per environment (who gets paged), production backup schedule + monthly restore drill, DAST / security tests.
+- [x] DAST: weekly + per-PR ZAP API scan of every OpenAPI operation (anonymous and signed-in customer); Medium/High fail unless accepted with reason + expiry (`security/zap/accepted.yml`). First run: no Medium/High; the two Low findings (nosniff, CORP) fixed with a security-headers middleware.
+- [ ] Still open: Alertmanager routing per environment (who gets paged), production backup schedule + monthly restore drill.
+- [ ] Object storage for uploads/documents (owner decision): S3-compatible store for local/staging (e.g. SeaweedFS, Garage, or a maintained MinIO build) and the production provider. Nothing uses it yet.
 - [ ] Legacy root Flutter app (`lib/`, root `pubspec.yaml`, talks to PostgreSQL directly): retire or migrate? (owner decision; TODO line about PortalRepository refers to it).
 - [x] Web prototype: Firebase Analytics behind PDPA opt-in consent (config from env, allow-listed events, withdraw in Settings).
 - [ ] Firebase follow-ups: restrict the web API key by HTTP referrer, privacy notice / RoPA entry for Google Analytics, decide whether the Flutter app needs analytics too.
