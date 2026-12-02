@@ -74,6 +74,12 @@ jobs:
           [ "$(count "SELECT COUNT(*) FROM supplier_products WHERE category = 'FLIGHT'")" = 24 ]
           [ "$(count "SELECT COUNT(*) FROM coupons")" = 4 ]
           [ "$(count "SELECT COUNT(*) FROM community_posts")" = 4 ]
+          # role accounts: opt-in, password from the environment, never outside local/test
+          if go run ./cmd/seed -yes -days 5 -accounts; then echo "-accounts ran without SEED_ACCOUNT_PASSWORD"; exit 1; fi
+          if APP_ENV=staging SEED_ACCOUNT_PASSWORD=ci-only-password-123 go run ./cmd/seed -yes -days 5 -accounts; then echo "-accounts ran on staging"; exit 1; fi
+          SEED_ACCOUNT_PASSWORD=ci-only-password-123 go run ./cmd/seed -yes -days 5 -accounts
+          SEED_ACCOUNT_PASSWORD=ci-only-password-123 go run ./cmd/seed -yes -days 5 -accounts
+          [ "$(count "SELECT COUNT(*) FROM users WHERE email LIKE '%@sabai.test'")" = 12 ]
           [ "$(count "SELECT COUNT(*) FROM content_tags WHERE content_type = 'COMMUNITY_POST'")" = 6 ]
       - name: Backup and restore round-trip (restore refuses a non-empty database)
         env:
@@ -101,4 +107,4 @@ jobs:
         working-directory: backend
         env:
           MYSQL_TEST_DSN: root:root@tcp(127.0.0.1:3306)/travel_ci?parseTime=true
-        run: go test -race -tags integration -count=1 ./internal/integration
+        run: go test -race -tags integration -count=1 ./internal/integration ./cmd/seed
