@@ -174,3 +174,7 @@ node_modules
 # Local environment: untracked env files and database backups
 /config/env/*.env
 /backups/
+
+# Firebase CLI local state
+.firebase/
+firebase-debug.log

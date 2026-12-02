@@ -18,7 +18,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "check": "npm run lint && npm run test && npm run build"
+    "check": "npm run lint && npm run test && npm run build",
+    "build:demo": "vite build --mode demo"
   },
   "dependencies": {
     "@firebase/analytics": "^0.10.26",

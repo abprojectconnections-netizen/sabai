@@ -1,0 +1,66 @@
+name: firebase-demo
+# Publishes the web prototype in DEMO mode (mock data, simulated payments) to a Firebase Hosting PREVIEW CHANNEL
+# ("demo"). A preview channel has its own URL and never touches the project's live site. It expires after 30 days;
+# every run refreshes it.
+#
+# One-time setup by the project owner (Claude does not handle these credentials):
+#   Firebase console > Project settings > Service accounts > Generate new private key (or a dedicated account with the
+#   "Firebase Hosting Admin" role), then GitHub > Settings > Secrets and variables > Actions > New repository secret
+#   named FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5 with the JSON. Delete the downloaded key file afterwards.
+on:
+  push:
+    branches: [main]
+    paths: ['apps/web-prototype/**', 'firebase.json', '.firebaserc', '.github/workflows/firebase-demo.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: firebase-demo
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web-prototype
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web-prototype/package-lock.json }
+      - run: npm ci
+      - name: lint, tests
+        run: npm run lint && npm test
+      - name: build (demo mode)
+        run: npm run build:demo
+        env:
+          VITE_BUILD_ID: ${{ github.sha }}
+      - name: the build is the mock demo, never a real API
+        run: |
+          ! grep -rqE "beta-api|https://api\." dist/assets/*.js
+          grep -rq "Mock API" dist/assets/*.js
+      - name: check the deploy credential is configured
+        id: cred
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5 }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5 is not set: built and tested, not deployed (see the setup note at the top of this workflow)"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: deploy to the "demo" preview channel
+        if: steps.cred.outputs.ok == 'true'
+        id: deploy
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5 }}
+          projectId: absmart-350e5
+          channelId: demo
+          expires: 30d
+          entryPoint: .
+      - name: demo URL
+        if: steps.cred.outputs.ok == 'true'
+        working-directory: .
+        run: |
+          echo "Demo: ${{ steps.deploy.outputs.details_url }} (expires ${{ steps.deploy.outputs.expire_time }})" | tee -a "$GITHUB_STEP_SUMMARY"
