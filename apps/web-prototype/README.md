@@ -45,3 +45,15 @@ docs              audit, requirements, architecture, API, release, limitations
 This is a **prototype**. Most data is in-memory mock data; flights are simulated; payments are not real.
 Only auth (register/login) is wired to the real backend contract, and that integration is tested against a fake
 `fetch`, **not** against a running server. See `docs/05-known-limitations.md`.
+
+## Public demo on Firebase Hosting
+
+`npm run build:demo` builds the app on the in-browser mock data (`.env.demo`: BETA badge, simulated payments, no API,
+analytics off). `.github/workflows/firebase-demo.yml` tests it and publishes it to the Firebase Hosting **preview
+channel** `demo` of project `absmart-350e5` on every change to `main` (or on demand from the Actions tab). The live site
+of that project is never touched; the channel URL is printed in the run summary and expires 30 days after the last
+deploy. Setup (owner, once): add the repository secret `FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5` (JSON key of a service
+account with the Firebase Hosting Admin role). Until then the workflow builds and tests but skips the deploy.
+
+Manual alternative from your own machine: `npm run build:demo`, then at the repository root
+`npx firebase-tools hosting:channel:deploy demo --expires 30d` (after `firebase login`).
