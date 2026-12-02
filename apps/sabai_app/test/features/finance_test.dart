@@ -50,12 +50,13 @@ void main() {
     expect(const AccountInfo(permissions: ['user.manage', 'config.manage']).hasFinance, isFalse, reason: 'admins have no money permissions');
   });
 
-  testWidgets('customers, staff, admins and auditors have no finance entry', (tester) async {
-    for (final email in ['demo@example.com', 'staff@example.com', 'admin@example.com', 'auditor@example.com']) {
+  for (final email in ['demo@example.com', 'staff@example.com', 'admin@example.com', 'auditor@example.com']) {
+    testWidgets('$email has no finance entry', (tester) async {
       await _signIn(tester, email);
-      expect(find.byKey(const Key('financeTile')), findsNothing, reason: email);
-    }
-  });
+      expect(find.text('เข้าสู่ระบบ / สมัครสมาชิก'), findsNothing, reason: 'signed in');
+      expect(find.byKey(const Key('financeTile')), findsNothing);
+    });
+  }
 
   testWidgets('a Refund Officer sees their limit and can only reject a refund above it', (tester) async {
     await _signIn(tester, 'refund@example.com');

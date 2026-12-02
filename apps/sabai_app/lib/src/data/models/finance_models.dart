@@ -1,5 +1,5 @@
 List<String> _strings(Object? v) => v is List ? v.map((e) => e.toString()).toList() : const [];
-String? _opt(Object? v) => v == null ? null : v.toString();
+String? _opt(Object? v) => v?.toString();
 
 /// A refund in the finance queue. [actions] (approve / reject / execute) is computed by the server for the signed-in
 /// person with the rules its endpoints enforce (approval limit, never one's own refund), so the app shows exactly those.

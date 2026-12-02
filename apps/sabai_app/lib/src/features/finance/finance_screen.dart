@@ -38,7 +38,7 @@ class FinanceScreen extends StatelessWidget {
   }
 }
 
-String _baht(String amount) => '฿${formatBaht(num.tryParse(amount) ?? 0)}';
+String _baht(String amount) => formatBaht(parseAmount(amount)); // display only: amounts come from the server
 
 const _refundFilters = [('UNDER_REVIEW', 'รออนุมัติ'), ('', 'ทั้งหมด'), ('APPROVED', 'อนุมัติแล้ว'), ('PROCESSING', 'กำลังโอน'), ('COMPLETED', 'คืนแล้ว'), ('REJECTED', 'ปฏิเสธ')];
 const _settlementFilters = [('', 'ทั้งหมด'), ('CALCULATED', 'รอตรวจ'), ('UNDER_REVIEW', 'รออนุมัติ'), ('APPROVED', 'รอโอน'), ('PAID', 'โอนแล้ว'), ('FAILED', 'โอนไม่สำเร็จ')];

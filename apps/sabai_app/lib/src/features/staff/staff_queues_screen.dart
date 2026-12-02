@@ -46,6 +46,7 @@ const _partnerFilters = [('', 'ทั้งหมด'), ('PENDING', 'รอด�
 /// with "load more".
 class WorkQueueView<T> extends StatelessWidget {
   const WorkQueueView({
+    super.key,
     required this.name,
     required this.state,
     required this.filters,
