@@ -147,7 +147,7 @@ void main() {
   test('mock availability follows the server rules', () async {
     final admin = MockRepository();
     await admin.login(email: 'partner-admin@example.com', password: 'password123');
-    final days = await admin.partnerAvailability('mock-partner-1', 'mock-sp-2', days: 3);
+    final days = (await admin.partnerAvailability('mock-partner-1', 'mock-sp-2', days: 3)).days;
     expect(days.length, 3);
     final d0 = days.first;
     expect(() => admin.updatePartnerAvailability('mock-partner-1', d0.id, quantityTotal: d0.quantitySold - 1),
@@ -171,20 +171,73 @@ void main() {
         seen.add('${req.method} ${req.url.path}?${req.url.query} ${req.body}');
         const row = {'id': 'a1', 'inventory_item_id': 'i1', 'sku': 'DAY', 'service_date': '2030-02-01', 'quantity_total': 12, 'quantity_sold': 3,
           'base_price': '1450.00', 'currency': 'THB', 'editable': true};
-        return switch (req.method) {
-          'GET' => _json(200, {'data': {'items': [row], 'from': '2030-02-01', 'days': 30}}),
-          'PATCH' => _json(200, {'data': row}),
+        return switch ((req.method, req.url.path)) {
+          ('GET', _) => _json(200, {'data': {'items': [row], 'inventory_items': [{'id': 'i1', 'sku': 'DAY', 'status': 'ACTIVE'}], 'from': '2030-02-01', 'days': 30}}),
+          ('PATCH', '/partner/p1/inventory-items/i1') => _json(200, {'data': {'id': 'i1', 'sku': 'DAY', 'status': 'PAUSED'}}),
+          ('PATCH', _) => _json(200, {'data': row}),
+          ('POST', _) => _json(201, {'data': {'created': 4, 'skipped': 1}}),
           _ => _json(404, {'error': {'code': 'NOT_FOUND', 'message': 'x'}}),
         };
       }),
     );
     await repo.login(email: 'a@b.c', password: 'password1');
-    final d = (await repo.partnerAvailability('p1', 'sp1')).single;
+    final view = await repo.partnerAvailability('p1', 'sp1');
+    final d = view.days.single;
     expect([d.quantityTotal, d.quantitySold, d.remaining, d.basePrice, d.editable], [12, 3, 9, '1450.00', true]);
+    expect([view.items.single.id, view.items.single.active], ['i1', true]);
     await repo.updatePartnerAvailability('p1', 'a1', quantityTotal: 12, basePrice: '1450.00');
+    expect(await repo.openPartnerDays('p1', 'sp1', inventoryItemId: 'i1', from: '2030-02-01', to: '2030-02-05', quantityTotal: 8, basePrice: '900.00'), (4, 1));
+    expect((await repo.setPartnerItemStatus('p1', 'i1', 'PAUSED')).status, 'PAUSED');
     expect(seen, [
       'GET /partner/p1/products/sp1/availability?days=30 ',
       'PATCH /partner/p1/availability/a1? {"quantity_total":12,"base_price":"1450.00"}',
+      'POST /partner/p1/products/sp1/availability? {"inventory_item_id":"i1","from":"2030-02-01","to":"2030-02-05","quantity_total":8,"base_price":"900.00"}',
+      'PATCH /partner/p1/inventory-items/i1? {"status":"PAUSED"}',
     ]);
+  });
+
+  testWidgets('partner admin opens more sale days and pauses the item', (tester) async {
+    await _openPartner(tester, 'partner-admin@example.com');
+    await tester.tap(find.byKey(const Key('pproduct-mock-sp-2')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('itemStatus-mock-sp-2-item'))).data, 'กำลังขาย');
+
+    await tester.tap(find.byKey(const Key('openDaysButton')));
+    await tester.pumpAndSettle();
+    // defaults continue after the last listed day (14 mock days), 30 days long
+    final from = DateTime.now().toUtc().add(const Duration(days: 14)).toIso8601String().substring(0, 10);
+    expect(tester.widget<TextField>(find.byKey(const Key('openDaysFrom'))).controller!.text, from);
+    await tester.enterText(find.byKey(const Key('openDaysPrice')), '1.234');
+    await tester.tap(find.byKey(const Key('openDaysSave')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('openDaysError')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('openDaysPrice')), '700');
+    await tester.enterText(find.byKey(const Key('openDaysQty')), '8');
+    await tester.tap(find.byKey(const Key('openDaysSave')));
+    await tester.pumpAndSettle();
+    expect(find.text('เปิดขายเพิ่ม 30 วัน'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(Key('avail-mock-sp-2-$from')), 300);
+    expect(tester.widget<Text>(find.byKey(Key('avail-mock-sp-2-$from-price'))).data, '฿700');
+
+    await tester.scrollUntilVisible(find.byKey(const Key('itemSwitch-mock-sp-2-item')), -300);
+    await tester.tap(find.byKey(const Key('itemSwitch-mock-sp-2-item')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('itemStatus-mock-sp-2-item'))).data, 'พักการขาย ลูกค้าจองใหม่ไม่ได้');
+  });
+
+  test('mock opening days and pausing follow the server rules', () async {
+    final owner = MockRepository();
+    await owner.login(email: 'partner@example.com', password: 'password123');
+    final today = DateTime.now().toUtc();
+    String d(int n) => today.add(Duration(days: n)).toIso8601String().substring(0, 10);
+    expect(await owner.openPartnerDays('mock-partner-1', 'mock-sp-1', inventoryItemId: 'mock-sp-1-item', from: d(12), to: d(15), quantityTotal: 5, basePrice: '100'), (2, 2));
+    for (final bad in [(d(-1), d(1)), (d(5), d(4)), (d(1), d(91))]) {
+      expect(() => owner.openPartnerDays('mock-partner-1', 'mock-sp-1', inventoryItemId: 'mock-sp-1-item', from: bad.$1, to: bad.$2, quantityTotal: 5, basePrice: '100'),
+          throwsA(isA<ApiError>().having((e) => e.status, 'status', 400)), reason: '$bad');
+    }
+    expect(() => owner.openPartnerDays('mock-partner-1', 'mock-sp-1', inventoryItemId: 'mock-sp-2-item', from: d(1), to: d(2), quantityTotal: 5, basePrice: '100'),
+        throwsA(isA<ApiError>().having((e) => e.status, 'status', 404)));
+    expect(() => owner.setPartnerItemStatus('mock-partner-1', 'mock-sp-1-item', 'RETIRED'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 400)));
+    expect((await owner.setPartnerItemStatus('mock-partner-1', 'mock-sp-1-item', 'PAUSED')).active, isFalse);
   });
 }

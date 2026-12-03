@@ -571,13 +571,36 @@ class HttpRepository implements AppRepository {
       _staffPage(_partnerPath(partnerId, 'settlements'), {'limit': '$limit', 'offset': '$offset'}, PartnerSettlement.fromJson);
 
   @override
-  Future<List<PartnerAvailabilityDay>> partnerAvailability(String partnerId, String productId, {String? from, int days = 30}) async {
+  Future<PartnerAvailabilityView> partnerAvailability(String partnerId, String productId, {String? from, int days = 30}) async {
     final q = Uri(queryParameters: {if (from != null) 'from': from, 'days': '$days'}).query;
     final data = await _request('${_partnerPath(partnerId, 'products/${Uri.encodeComponent(productId)}/availability')}?$q', auth: true);
     if (data is! Map<String, dynamic> || data['items'] is! List) {
       throw const ApiError(code: 'BAD_RESPONSE', message: 'availability payload is invalid');
     }
-    return [for (final e in data['items'] as List) if (e is Map<String, dynamic>) PartnerAvailabilityDay.fromJson(e)];
+    final items = data['inventory_items'] is List ? data['inventory_items'] as List : const [];
+    return PartnerAvailabilityView(
+      days: [for (final e in data['items'] as List) if (e is Map<String, dynamic>) PartnerAvailabilityDay.fromJson(e)],
+      items: [for (final e in items) if (e is Map<String, dynamic>) PartnerInventoryItem.fromJson(e)],
+    );
+  }
+
+  @override
+  Future<(int, int)> openPartnerDays(String partnerId, String productId,
+      {required String inventoryItemId, required String from, required String to, required int quantityTotal, required String basePrice}) async {
+    final data = await _request(_partnerPath(partnerId, 'products/${Uri.encodeComponent(productId)}/availability'), method: 'POST', auth: true, body: {
+      'inventory_item_id': inventoryItemId, 'from': from, 'to': to, 'quantity_total': quantityTotal, 'base_price': basePrice,
+    });
+    if (data is! Map<String, dynamic>) throw const ApiError(code: 'BAD_RESPONSE', message: 'availability payload is invalid');
+    int n(Object? v) => v is num ? v.toInt() : 0;
+    return (n(data['created']), n(data['skipped']));
+  }
+
+  @override
+  Future<PartnerInventoryItem> setPartnerItemStatus(String partnerId, String itemId, String status) async {
+    final data = await _request(_partnerPath(partnerId, 'inventory-items/${Uri.encodeComponent(itemId)}'),
+        method: 'PATCH', auth: true, body: {'status': status});
+    if (data is! Map<String, dynamic>) throw const ApiError(code: 'BAD_RESPONSE', message: 'item payload is invalid');
+    return PartnerInventoryItem.fromJson(data);
   }
 
   @override

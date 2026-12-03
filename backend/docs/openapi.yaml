@@ -809,7 +809,35 @@ paths:
         - { name: from, in: query, schema: { type: string, format: date }, description: "default today (UTC)" }
         - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 90, default: 30 } }
       responses:
-        '200': { description: "data: { items: [{id, inventory_item_id, sku, service_date, quantity_total, quantity_sold, base_price, currency, editable}], from, days }" }
+        '200': { description: "data: { items: [{id, inventory_item_id, sku, service_date, quantity_total, quantity_sold, base_price, currency, editable}], inventory_items: [{id, sku, status}], from, days }" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: "PARTNER: open sale days [from, to] for one item of an own product (owner or PARTNER_ADMIN), audited"
+      description: >-
+        Days that already exist keep their capacity and price (change them one by one with PATCH /availability/{aid});
+        only missing days are created. from must be today or later; at most 90 days per request. Audited as
+        partner.availability.created.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pid, in: path, required: true, schema: { type: string } }
+        - { name: prod, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inventory_item_id, from, to, quantity_total, base_price]
+              properties:
+                inventory_item_id: { type: string }
+                from: { type: string, format: date }
+                to: { type: string, format: date }
+                quantity_total: { type: integer, minimum: 0, maximum: 100000 }
+                base_price: { type: string, pattern: '^[0-9]{1,8}(\.[0-9]{1,2})?$', example: "1450.00" }
+      responses:
+        '201': { description: "data: { created, skipped }" }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -839,6 +867,31 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Past day, or capacity below what is already sold" }
+  /partner/{pid}/inventory-items/{iid}:
+    patch:
+      summary: "PARTNER: pause or resume selling an own item (owner or PARTNER_ADMIN), audited"
+      description: >-
+        PAUSED hides the item from the catalogue and refuses new bookings; existing bookings are not touched. RETIRED is
+        not the partner's to set or undo (409). A no-op is not audited. Audited as partner.inventory_item.status_changed.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pid, in: path, required: true, schema: { type: string } }
+        - { name: iid, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACTIVE, PAUSED] }
+      responses:
+        '200': { description: "data: {id, sku, status}" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "The item is retired" }
   /partner/{pid}/bookings:
     get:
       summary: "PARTNER: own paid-or-later bookings, newest first"

@@ -97,3 +97,106 @@ func TestPartnerEditsAvailabilityPerRole(t *testing.T) {
 		t.Errorf("unknown product = %d, want 404", r.Status)
 	}
 }
+
+func TestPartnerOpensDaysAndPausesItem(t *testing.T) {
+	i, owner, admin, finance := partnerWithTeam(t)
+	prod := productOf(t, i)
+	base := "/api/v1/partner/" + i.partner
+	day := func(n int) string { return time.Now().UTC().AddDate(0, 0, n).Format("2006-01-02") }
+	open := func(u user, item, from, to string, qty int, price string) resp {
+		return call(t, "POST", base+"/products/"+prod+"/availability", u.Token,
+			map[string]any{"inventory_item_id": item, "from": from, "to": to, "quantity_total": qty, "base_price": price})
+	}
+
+	// the list names the product's items so a client can open days for a product that has none yet
+	r := call(t, "GET", base+"/products/"+prod+"/availability", owner.Token, nil)
+	if its, _ := r.data()["inventory_items"].([]any); len(its) != 1 || its[0].(map[string]any)["id"] != i.item || its[0].(map[string]any)["status"] != "ACTIVE" {
+		t.Fatalf("inventory_items = %v", r.Body)
+	}
+
+	// days 28..32: day 30 already exists (newInventory) and keeps its capacity and price
+	r = open(admin, i.item, day(28), day(32), 7, "1200.00")
+	if r.Status != 201 || r.data()["created"] != float64(4) || r.data()["skipped"] != float64(1) {
+		t.Fatalf("open days = %d %v", r.Status, r.Body)
+	}
+	var qty int
+	var price string
+	if err := db.QueryRow("SELECT quantity_total, CAST(base_price AS CHAR) FROM inventory_availability WHERE id = ?", i.avail).Scan(&qty, &price); err != nil || qty != 10 || price != "1500.00" {
+		t.Errorf("existing day changed: %d %s %v", qty, price, err)
+	}
+	if err := db.QueryRow("SELECT quantity_total, CAST(base_price AS CHAR) FROM inventory_availability WHERE inventory_item_id = ? AND service_date = ?", i.item, day(31)).Scan(&qty, &price); err != nil || qty != 7 || price != "1200.00" {
+		t.Errorf("new day = %d %s %v", qty, price, err)
+	}
+	// again: nothing new
+	if r := open(owner, i.item, day(28), day(32), 7, "1200.00"); r.data()["created"] != float64(0) || r.data()["skipped"] != float64(5) {
+		t.Errorf("reopen = %v", r.Body)
+	}
+	var n int
+	db.QueryRow("SELECT COUNT(*) FROM audit_logs WHERE action = 'partner.availability.created' AND subject_id = ?", i.item).Scan(&n)
+	if n != 2 {
+		t.Errorf("open-days audit rows = %d, want 2", n)
+	}
+
+	// validation and scope
+	for name, r := range map[string]resp{
+		"past from":     open(owner, i.item, day(-1), day(2), 5, "100"),
+		"to before":     open(owner, i.item, day(5), day(4), 5, "100"),
+		"over 90 days":  open(owner, i.item, day(1), day(91), 5, "100"),
+		"bad price":     open(owner, i.item, day(1), day(2), 5, "1.001"),
+		"bad qty":       open(owner, i.item, day(1), day(2), -1, "100"),
+		"missing price": call(t, "POST", base+"/products/"+prod+"/availability", owner.Token, map[string]any{"inventory_item_id": i.item, "from": day(1), "to": day(2), "quantity_total": 5}),
+	} {
+		if r.Status != 400 {
+			t.Errorf("%s = %d, want 400", name, r.Status)
+		}
+	}
+	if r := open(finance, i.item, day(1), day(2), 5, "100"); r.Status != 403 {
+		t.Errorf("finance open = %d, want 403", r.Status)
+	}
+	other, otherOwner, _, _ := partnerWithTeam(t)
+	if r := open(owner, other.item, day(1), day(2), 5, "100"); r.Status != 404 {
+		t.Errorf("another partner's item = %d, want 404", r.Status)
+	}
+	if r := call(t, "POST", "/api/v1/partner/"+other.partner+"/products/"+prod+"/availability", otherOwner.Token,
+		map[string]any{"inventory_item_id": i.item, "from": day(1), "to": day(2), "quantity_total": 5, "base_price": "100"}); r.Status != 404 {
+		t.Errorf("other owner via own pid = %d, want 404", r.Status)
+	}
+
+	// pause: the catalogue and new bookings stop, resume brings them back
+	item := base + "/inventory-items/" + i.item
+	if r := call(t, "PATCH", item, finance.Token, map[string]any{"status": "PAUSED"}); r.Status != 403 {
+		t.Errorf("finance pause = %d, want 403", r.Status)
+	}
+	if r := call(t, "PATCH", "/api/v1/partner/"+other.partner+"/inventory-items/"+i.item, otherOwner.Token, map[string]any{"status": "PAUSED"}); r.Status != 404 {
+		t.Errorf("other owner pause = %d, want 404", r.Status)
+	}
+	for _, bad := range []map[string]any{{}, {"status": "RETIRED"}, {"status": "paused"}} {
+		if r := call(t, "PATCH", item, owner.Token, bad); r.Status != 400 {
+			t.Errorf("status %v = %d, want 400", bad, r.Status)
+		}
+	}
+	if r := call(t, "PATCH", item, admin.Token, map[string]any{"status": "PAUSED"}); r.Status != 200 || r.data()["status"] != "PAUSED" {
+		t.Fatalf("pause = %d %v", r.Status, r.Body)
+	}
+	customer := newUser(t)
+	if r := idem(t, "POST", "/api/v1/bookings", customer.Token, "pz-"+uuid.NewString(), i.body(1, "")); r.Status != 409 {
+		t.Errorf("booking a paused item = %d %v, want 409 (unavailable)", r.Status, r.Body)
+	}
+	if r := call(t, "PATCH", item, owner.Token, map[string]any{"status": "PAUSED"}); r.Status != 200 {
+		t.Errorf("pause again = %d", r.Status)
+	}
+	if r := call(t, "PATCH", item, owner.Token, map[string]any{"status": "ACTIVE"}); r.Status != 200 || r.data()["status"] != "ACTIVE" {
+		t.Errorf("resume = %d %v", r.Status, r.Body)
+	}
+	if r := idem(t, "POST", "/api/v1/bookings", customer.Token, "rs-"+uuid.NewString(), i.body(1, "")); r.Status != 201 {
+		t.Errorf("booking after resume = %d %v, want 201", r.Status, r.Body)
+	}
+	db.QueryRow("SELECT COUNT(*) FROM audit_logs WHERE action = 'partner.inventory_item.status_changed' AND subject_id = ?", i.item).Scan(&n)
+	if n != 2 {
+		t.Errorf("status audit rows = %d, want 2 (a no-op is not audited)", n)
+	}
+	mustOK(t, "retire", "UPDATE inventory_items SET status = 'RETIRED' WHERE id = ?", i.item)
+	if r := call(t, "PATCH", item, owner.Token, map[string]any{"status": "ACTIVE"}); r.Status != 409 {
+		t.Errorf("resume retired = %d, want 409", r.Status)
+	}
+}

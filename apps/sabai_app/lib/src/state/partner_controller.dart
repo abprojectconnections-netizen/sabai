@@ -29,6 +29,7 @@ class PartnerController extends ChangeNotifier {
   /// Capacity and price per day of one product (owner, partner admin).
   String? availabilityProductId;
   List<PartnerAvailabilityDay> availability = const [];
+  List<PartnerInventoryItem> availabilityItems = const [];
   bool availabilityLoading = false;
   String? availabilityError;
   int _availabilityGen = 0;
@@ -124,6 +125,7 @@ class PartnerController extends ChangeNotifier {
     _availabilityGen++;
     availabilityProductId = null;
     availability = const [];
+    availabilityItems = const [];
     availabilityLoading = false;
     availabilityError = null;
   }
@@ -137,12 +139,14 @@ class PartnerController extends ChangeNotifier {
     availabilityError = null;
     _notify();
     try {
-      final days = await _repo.partnerAvailability(pid, productId);
+      final view = await _repo.partnerAvailability(pid, productId, days: 90);
       if (gen != _availabilityGen) return;
-      availability = days;
+      availability = view.days;
+      availabilityItems = view.items;
     } catch (e) {
       if (gen != _availabilityGen) return;
       availability = const [];
+      availabilityItems = const [];
       availabilityError = describeApiErrorTh(e);
     }
     availabilityLoading = false;
@@ -160,6 +164,37 @@ class PartnerController extends ChangeNotifier {
       return null;
     } catch (e) {
       return describeAvailabilityErrorTh(e);
+    }
+  }
+}
+
+extension PartnerAvailabilityActions on PartnerController {
+  /// Opens sale days for one item and reloads the list. Returns (message, ok): a Thai summary or an error.
+  Future<(String, bool)> openDays({required String itemId, required String from, required String to, required int quantityTotal, required String basePrice}) async {
+    final pid = selectedId, prod = availabilityProductId;
+    if (pid == null || prod == null) return ('ไม่พบร้านหรือสินค้าที่เลือก', false);
+    try {
+      final (created, skipped) = await _repo.openPartnerDays(pid, prod,
+          inventoryItemId: itemId, from: from, to: to, quantityTotal: quantityTotal, basePrice: basePrice);
+      await loadAvailability(prod);
+      return (skipped == 0 ? 'เปิดขายเพิ่ม $created วัน' : 'เปิดขายเพิ่ม $created วัน (มีอยู่แล้ว $skipped วัน ไม่เปลี่ยน)', true);
+    } catch (e) {
+      return (describeAvailabilityErrorTh(e), false);
+    }
+  }
+
+  /// Pauses or resumes an item. Returns null on success, otherwise a Thai message.
+  Future<String?> setItemStatus(PartnerInventoryItem item, bool active) async {
+    final pid = selectedId;
+    if (pid == null) return 'ไม่พบร้านที่เลือก';
+    try {
+      final saved = await _repo.setPartnerItemStatus(pid, item.id, active ? 'ACTIVE' : 'PAUSED');
+      availabilityItems = [for (final x in availabilityItems) x.id == saved.id ? saved : x];
+      _notify();
+      return null;
+    } catch (e) {
+      if (e is ApiError && e.code == 'CONFLICT') return 'รายการนี้ถูกยกเลิกถาวรแล้ว ติดต่อทีมงาน Sabai';
+      return describeApiErrorTh(e);
     }
   }
 }

@@ -235,8 +235,8 @@ class _SettlementsTabState extends State<_SettlementsTab> {
   }
 }
 
-/// Capacity and price per day of one product. Past days are shown but cannot be changed; capacity cannot go below
-/// what is already sold (the server enforces both and audits every change).
+/// Capacity and price per day of one product, its items' on/off switch and "add sale days". Past days are shown but
+/// cannot be changed; capacity cannot go below what is already sold (the server enforces both and audits every change).
 class PartnerAvailabilityScreen extends StatefulWidget {
   const PartnerAvailabilityScreen({super.key, required this.product});
 
@@ -266,12 +266,27 @@ class _PartnerAvailabilityScreenState extends State<PartnerAvailabilityScreen> {
     }
   }
 
+  Future<void> _openDays() async {
+    final c = context.read<PartnerController>();
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await showDialog<String>(context: context, builder: (_) => _OpenDaysDialog(controller: c));
+    if (result != null && mounted) messenger.showSnackBar(SnackBar(content: Text(result, key: const Key('openDaysResult'))));
+  }
+
+  Future<void> _toggle(PartnerInventoryItem item, bool active) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final err = await context.read<PartnerController>().setItemStatus(item, active);
+    if (!mounted) return;
+    messenger.showSnackBar(SnackBar(content: Text(err ?? (active ? 'เปิดขาย ${item.sku} แล้ว' : 'พักการขาย ${item.sku} แล้ว ลูกค้าจองใหม่ไม่ได้จนกว่าจะเปิดอีกครั้ง'))));
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.watch<PartnerController>();
     final mine = c.availabilityProductId == widget.product.id;
+    final ready = mine && !(c.availabilityLoading && c.availability.isEmpty && c.availabilityItems.isEmpty) && c.availabilityError == null;
     Widget body;
-    if (!mine || (c.availabilityLoading && c.availability.isEmpty)) {
+    if (!mine || (c.availabilityLoading && c.availability.isEmpty && c.availabilityItems.isEmpty)) {
       body = const Center(child: CircularProgressIndicator());
     } else if (c.availabilityError != null) {
       body = Center(
@@ -280,12 +295,25 @@ class _PartnerAvailabilityScreenState extends State<PartnerAvailabilityScreen> {
           TextButton(onPressed: () => c.loadAvailability(widget.product.id), child: const Text('ลองใหม่')),
         ]),
       );
-    } else if (c.availability.isEmpty) {
-      body = const Center(child: Text('ยังไม่มีวันเปิดขายในช่วงนี้', key: Key('availabilityEmpty')));
     } else {
+      const statusTh = {'ACTIVE': 'กำลังขาย', 'PAUSED': 'พักการขาย ลูกค้าจองใหม่ไม่ได้', 'RETIRED': 'ยกเลิกถาวร (ติดต่อทีมงาน)'};
       body = RefreshIndicator(
         onRefresh: () => c.loadAvailability(widget.product.id),
-        child: ListView(children: [
+        child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
+          for (final it in c.availabilityItems)
+            SwitchListTile(
+              key: Key('itemSwitch-${it.id}'),
+              title: Text('เปิดขาย ${it.sku}'),
+              subtitle: Text(statusTh[it.status] ?? it.status, key: Key('itemStatus-${it.id}')),
+              value: it.active,
+              onChanged: it.retired ? null : (v) => _toggle(it, v),
+            ),
+          if (c.availabilityItems.isNotEmpty) const Divider(),
+          if (c.availability.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('ยังไม่มีวันเปิดขายในช่วงนี้ กด "เพิ่มวันขาย"', key: Key('availabilityEmpty'), textAlign: TextAlign.center),
+            ),
           for (final a in c.availability)
             ListTile(
               key: Key('avail-${a.id}'),
@@ -298,7 +326,127 @@ class _PartnerAvailabilityScreenState extends State<PartnerAvailabilityScreen> {
         ]),
       );
     }
-    return Scaffold(appBar: AppBar(title: Text(widget.product.title, overflow: TextOverflow.ellipsis)), body: body);
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.product.title, overflow: TextOverflow.ellipsis)),
+      body: body,
+      floatingActionButton: ready && c.availabilityItems.any((i) => !i.retired)
+          ? FloatingActionButton.extended(
+              key: const Key('openDaysButton'), onPressed: _openDays, icon: const Icon(Icons.add), label: const Text('เพิ่มวันขาย'))
+          : null,
+    );
+  }
+}
+
+/// Opens a range of sale days for one item. Defaults continue after the last listed day with its capacity and price.
+class _OpenDaysDialog extends StatefulWidget {
+  const _OpenDaysDialog({required this.controller});
+
+  final PartnerController controller;
+
+  @override
+  State<_OpenDaysDialog> createState() => _OpenDaysDialogState();
+}
+
+class _OpenDaysDialogState extends State<_OpenDaysDialog> {
+  late String _itemId;
+  late final TextEditingController _from, _to, _qty, _price;
+  String? _error;
+  bool _saving = false;
+
+  static String _iso(DateTime d) => d.toIso8601String().substring(0, 10);
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.controller;
+    _itemId = c.availabilityItems.firstWhere((i) => !i.retired).id;
+    final now = DateTime.now().toUtc();
+    var start = DateTime.utc(now.year, now.month, now.day);
+    final last = c.availability.isEmpty ? null : c.availability.last;
+    final lastDate = last == null ? null : DateTime.tryParse('${last.serviceDate}T00:00:00Z');
+    if (lastDate != null && !lastDate.isBefore(start)) start = DateTime.utc(lastDate.year, lastDate.month, lastDate.day + 1);
+    _from = TextEditingController(text: _iso(start));
+    _to = TextEditingController(text: _iso(start.add(const Duration(days: 29))));
+    _qty = TextEditingController(text: '${last?.quantityTotal ?? 10}');
+    _price = TextEditingController(text: last?.basePrice ?? '');
+  }
+
+  @override
+  void dispose() {
+    for (final t in [_from, _to, _qty, _price]) {
+      t.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final from = DateTime.tryParse('${_from.text.trim()}T00:00:00Z'), to = DateTime.tryParse('${_to.text.trim()}T00:00:00Z');
+    final qty = int.tryParse(_qty.text.trim());
+    final price = _price.text.trim();
+    final problem = from == null || to == null || _from.text.trim().length != 10 || _to.text.trim().length != 10
+        ? 'วันที่ต้องอยู่ในรูปแบบ ปปปป-ดด-วว เช่น 2030-02-01'
+        : to.isBefore(from)
+            ? 'วันสุดท้ายต้องไม่ก่อนวันแรก'
+            : to.difference(from).inDays >= 90
+                ? 'เปิดได้ไม่เกิน 90 วันต่อครั้ง'
+                : qty == null || qty < 0 || qty > 100000
+                    ? 'จำนวนที่เปิดขายต้องเป็นตัวเลข 0-100000'
+                    : !partnerPriceRe.hasMatch(price)
+                        ? 'ราคาต้องเป็นตัวเลข ทศนิยมไม่เกิน 2 ตำแหน่ง เช่น 1450.00'
+                        : null;
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final (msg, ok) = await widget.controller.openDays(itemId: _itemId, from: _from.text.trim(), to: _to.text.trim(), quantityTotal: qty!, basePrice: price);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop(msg);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _error = msg;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [for (final i in widget.controller.availabilityItems) if (!i.retired) i];
+    return AlertDialog(
+      title: const Text('เพิ่มวันขาย'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (items.length > 1)
+            DropdownButton<String>(
+              key: const Key('openDaysItem'),
+              isExpanded: true,
+              value: _itemId,
+              items: [for (final i in items) DropdownMenuItem(value: i.id, child: Text(i.sku))],
+              onChanged: (v) => setState(() => _itemId = v ?? _itemId),
+            ),
+          TextField(key: const Key('openDaysFrom'), controller: _from, decoration: const InputDecoration(labelText: 'ตั้งแต่วันที่ (ปปปป-ดด-วว)')),
+          TextField(key: const Key('openDaysTo'), controller: _to, decoration: const InputDecoration(labelText: 'ถึงวันที่ (ปปปป-ดด-วว)')),
+          TextField(key: const Key('openDaysQty'), controller: _qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'จำนวนที่เปิดขายต่อวัน')),
+          TextField(key: const Key('openDaysPrice'), controller: _price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'ราคาต่อหน่วย (บาท)')),
+          const SizedBox(height: 8),
+          Text('วันที่เปิดขายอยู่แล้วจะไม่ถูกเปลี่ยน แก้ทีละวันได้จากรายการ', style: Theme.of(context).textTheme.bodySmall),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_error!, key: const Key('openDaysError'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: const Text('ยกเลิก')),
+        FilledButton(key: const Key('openDaysSave'), onPressed: _saving ? null : _submit, child: const Text('เปิดขาย')),
+      ],
+    );
   }
 }
 
