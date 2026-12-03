@@ -839,13 +839,40 @@ class MockRepository implements AppRepository {
   @override
   Future<StaffPage<PartnerBooking>> partnerBookings(String partnerId, {String status = '', int offset = 0, int limit = 20}) async {
     _partnerScope(partnerId, (m) => m.canManage);
-    const all = [
-      PartnerBooking(id: 'mock-pb-1', code: 'SB-24030', status: 'CONFIRMED', title: 'ทัวร์เกาะพีพีเต็มวัน', serviceDate: '2030-02-14', quantity: 2, totalAmount: '2980.00', customerFirstName: 'สมชาย', createdAt: '2030-01-12T04:00:00Z'),
-      PartnerBooking(id: 'mock-pb-2', code: 'SB-24031', status: 'PAID', title: 'รถรับส่งสนามบินภูเก็ต', serviceDate: '2030-02-15', quantity: 1, totalAmount: '650.00', customerFirstName: 'มาลี', createdAt: '2030-01-12T06:30:00Z'),
-      PartnerBooking(id: 'mock-pb-3', code: 'SB-23990', status: 'CANCELLED', title: 'ทัวร์เกาะพีพีเต็มวัน', serviceDate: '2030-01-20', quantity: 3, totalAmount: '4470.00', customerFirstName: 'อนันต์', createdAt: '2030-01-05T02:10:00Z'),
-    ];
-    return _page([for (final b in all) if (status.isEmpty || b.status == status) b], offset, limit);
+    return _page([for (final b in _mockPartnerBookings) if (status.isEmpty || b.status == status) b], offset, limit);
   }
+
+  final List<PartnerBooking> _mockPartnerBookings = [
+    const PartnerBooking(id: 'mock-pb-1', code: 'SB-24030', status: 'CONFIRMED', title: 'ทัวร์เกาะพีพีเต็มวัน', serviceDate: '2030-02-14', quantity: 2, totalAmount: '2980.00', customerFirstName: 'สมชาย', createdAt: '2030-01-12T04:00:00Z'),
+    const PartnerBooking(id: 'mock-pb-2', code: 'SB-24031', status: 'PAID', title: 'รถรับส่งสนามบินภูเก็ต', serviceDate: '2030-02-15', quantity: 1, totalAmount: '650.00', customerFirstName: 'มาลี', createdAt: '2030-01-12T06:30:00Z'),
+    const PartnerBooking(id: 'mock-pb-3', code: 'SB-23990', status: 'CANCELLED', title: 'ทัวร์เกาะพีพีเต็มวัน', serviceDate: '2030-01-20', quantity: 3, totalAmount: '4470.00', customerFirstName: 'อนันต์', createdAt: '2030-01-05T02:10:00Z'),
+    const PartnerBooking(id: 'mock-pb-4', code: 'SB-24033', status: 'PAID', title: 'ทัวร์เกาะพีพีเต็มวัน', serviceDate: '2030-02-20', quantity: 2, totalAmount: '2980.00', customerFirstName: 'วิภา', createdAt: '2030-01-13T02:00:00Z'),
+    const PartnerBooking(id: 'mock-pb-5', code: 'SB-24034', status: 'PAID', title: 'รถรับส่งสนามบินภูเก็ต', serviceDate: '2030-02-21', quantity: 1, totalAmount: '650.00', customerFirstName: 'ประยุทธ', createdAt: '2030-01-13T03:00:00Z'),
+  ];
+
+  PartnerBooking _actionableMock(String partnerId, String bookingId) {
+    _partnerScope(partnerId, (m) => m.canManage);
+    final b = _mockPartnerBookings.where((x) => x.id == bookingId).firstOrNull;
+    if (b == null) throw const ApiError(code: 'NOT_FOUND', message: 'booking not found', status: 404);
+    if (b.declined) throw const ApiError(code: 'CONFLICT', message: 'this booking was already declined', status: 409);
+    if (b.status != 'PAID') throw const ApiError(code: 'CONFLICT', message: 'only a paid booking can be confirmed', status: 409);
+    return b;
+  }
+
+  @override
+  Future<void> confirmPartnerBooking(String partnerId, String bookingId) async {
+    final b = _actionableMock(partnerId, bookingId);
+    _mockPartnerBookings[_mockPartnerBookings.indexOf(b)] = b.copyWith(status: 'CONFIRMED');
+  }
+
+  @override
+  Future<void> declinePartnerBooking(String partnerId, String bookingId, String reason) async {
+    final r = reason.trim();
+    if (r.length < 5 || r.length > 1000) throw const ApiError(code: 'VALIDATION_ERROR', message: 'reason is required (5-1000 characters)', status: 400);
+    final b = _actionableMock(partnerId, bookingId);
+    _mockPartnerBookings[_mockPartnerBookings.indexOf(b)] = b.copyWith(declined: true);
+  }
+
 
   @override
   Future<StaffPage<PartnerSettlement>> partnerSettlements(String partnerId, {int offset = 0, int limit = 20}) async {

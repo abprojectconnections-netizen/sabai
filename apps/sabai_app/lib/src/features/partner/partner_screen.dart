@@ -155,6 +155,34 @@ class _BookingsTab extends StatefulWidget {
 }
 
 class _BookingsTabState extends State<_BookingsTab> {
+  Future<void> _confirm(PartnerBooking b) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final c = context.read<PartnerController>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('ยืนยันการจอง ${b.code}?'),
+        content: Text('ลูกค้าจะได้รับแจ้งว่าร้านยืนยันแล้ว (${b.quantity} ที่ วันที่ ${b.serviceDate == null ? '-' : formatDate(b.serviceDate!)})'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('ยกเลิก')),
+          FilledButton(key: const Key('confirmBookingOk'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('ยืนยัน')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final err = await c.actOnBooking(b);
+    if (mounted) messenger.showSnackBar(SnackBar(content: Text(err ?? 'ยืนยันการจอง ${b.code} แล้ว')));
+  }
+
+  Future<void> _decline(PartnerBooking b) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final c = context.read<PartnerController>();
+    final reason = await showDialog<String>(context: context, builder: (_) => _DeclineDialog(booking: b));
+    if (reason == null) return;
+    final err = await c.actOnBooking(b, decline: reason);
+    if (mounted) messenger.showSnackBar(SnackBar(content: Text(err ?? 'ส่งเรื่องให้ทีมงาน Sabai แล้ว ทีมงานจะติดต่อลูกค้าและดูแลการคืนเงิน')));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -175,14 +203,31 @@ class _BookingsTabState extends State<_BookingsTab> {
       onMore: () => c.loadBookings(more: true),
       itemBuilder: (context, b) => Card(
         key: Key('pbooking-${b.id}'),
-        child: ListTile(
-          title: Text('${b.code} · ${b.title}'),
-          subtitle: Text('วันใช้บริการ ${b.serviceDate == null ? '-' : formatDate(b.serviceDate!)} · ${b.quantity} ที่ · ลูกค้า ${b.customerFirstName.isEmpty ? '-' : b.customerFirstName}'),
-          trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(_baht(b.totalAmount)),
-            Text(_bookingStatusTh[b.status] ?? b.status, key: Key('pbooking-${b.id}-status'), style: Theme.of(context).textTheme.bodySmall),
-          ]),
-        ),
+        child: Column(children: [
+          ListTile(
+            title: Text('${b.code} · ${b.title}'),
+            subtitle: Text('วันใช้บริการ ${b.serviceDate == null ? '-' : formatDate(b.serviceDate!)} · ${b.quantity} ที่ · ลูกค้า ${b.customerFirstName.isEmpty ? '-' : b.customerFirstName}'),
+            trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(_baht(b.totalAmount)),
+              Text(_bookingStatusTh[b.status] ?? b.status, key: Key('pbooking-${b.id}-status'), style: Theme.of(context).textTheme.bodySmall),
+            ]),
+          ),
+          if (b.declined)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text('แจ้งว่าให้บริการไม่ได้แล้ว ทีมงาน Sabai กำลังดูแลลูกค้า', key: Key('pbooking-${b.id}-declined'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          if (b.actionable)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              // Wrap, not Row: on narrow phones (and with long Thai labels) the buttons go on two lines instead of overflowing
+              child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 4, children: [
+                TextButton(key: Key('pbooking-${b.id}-decline'), onPressed: () => _decline(b), child: const Text('ให้บริการไม่ได้')),
+                FilledButton(key: Key('pbooking-${b.id}-confirm'), onPressed: () => _confirm(b), child: const Text('ยืนยันการจอง')),
+              ]),
+            ),
+        ]),
       ),
     );
   }
@@ -528,6 +573,56 @@ class _AvailabilityDialogState extends State<_AvailabilityDialog> {
       actions: [
         TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(false), child: const Text('ยกเลิก')),
         FilledButton(key: const Key('availSave'), onPressed: _saving ? null : _submit, child: const Text('บันทึก')),
+      ],
+    );
+  }
+}
+
+/// Why the partner cannot serve a paid booking. The Sabai team takes it from there; the partner never refunds itself.
+class _DeclineDialog extends StatefulWidget {
+  const _DeclineDialog({required this.booking});
+
+  final PartnerBooking booking;
+
+  @override
+  State<_DeclineDialog> createState() => _DeclineDialogState();
+}
+
+class _DeclineDialogState extends State<_DeclineDialog> {
+  final _reason = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final r = _reason.text.trim();
+    if (r.length < 5 || r.length > 1000) {
+      setState(() => _error = 'บอกเหตุผลอย่างน้อย 5 ตัวอักษร เพื่อให้ทีมงานแจ้งลูกค้าได้ถูกต้อง');
+      return;
+    }
+    Navigator.of(context).pop(r);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('ให้บริการ ${widget.booking.code} ไม่ได้'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        TextField(key: const Key('declineReason'), controller: _reason, maxLines: 3, maxLength: 1000, decoration: const InputDecoration(labelText: 'เหตุผล')),
+        Text('ทีมงาน Sabai จะติดต่อลูกค้าและดำเนินการคืนเงินตามขั้นตอน ร้านไม่ต้องโอนเงินคืนเอง', style: Theme.of(context).textTheme.bodySmall),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_error!, key: const Key('declineError'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('ยกเลิก')),
+        FilledButton(key: const Key('declineOk'), onPressed: _submit, child: const Text('ส่งให้ทีมงาน')),
       ],
     );
   }

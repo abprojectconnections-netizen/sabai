@@ -8,6 +8,7 @@ import 'package:sabai_app/src/app.dart';
 import 'package:sabai_app/src/core/config/app_config.dart';
 import 'package:sabai_app/src/core/errors/api_error.dart';
 import 'package:sabai_app/src/data/models/community_models.dart';
+import 'package:sabai_app/src/data/models/partner_models.dart';
 import 'package:sabai_app/src/data/repositories/http_repository.dart';
 import 'package:sabai_app/src/data/repositories/mock_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -239,5 +240,70 @@ void main() {
         throwsA(isA<ApiError>().having((e) => e.status, 'status', 404)));
     expect(() => owner.setPartnerItemStatus('mock-partner-1', 'mock-sp-1-item', 'RETIRED'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 400)));
     expect((await owner.setPartnerItemStatus('mock-partner-1', 'mock-sp-1-item', 'PAUSED')).active, isFalse);
+  });
+
+  testWidgets('owner confirms one paid booking and declines another', (tester) async {
+    await _openPartner(tester, 'partner@example.com');
+    await tester.tap(find.byKey(const Key('ptab-bookings')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pbooking-mock-pb-1-confirm')), findsNothing, reason: 'already confirmed');
+
+    await tester.ensureVisible(find.byKey(const Key('pbooking-mock-pb-2-confirm')));
+    await tester.tap(find.byKey(const Key('pbooking-mock-pb-2-confirm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmBookingOk')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('pbooking-mock-pb-2-status'))).data, 'ยืนยันแล้ว');
+    expect(find.byKey(const Key('pbooking-mock-pb-2-confirm')), findsNothing);
+
+    await tester.ensureVisible(find.byKey(const Key('pbooking-mock-pb-4-decline')));
+    await tester.tap(find.byKey(const Key('pbooking-mock-pb-4-decline')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('declineReason')), 'no');
+    await tester.tap(find.byKey(const Key('declineOk')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('declineError')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('declineReason')), 'เรือเสีย ออกทริปวันนั้นไม่ได้');
+    await tester.tap(find.byKey(const Key('declineOk')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pbooking-mock-pb-4-declined')), findsOneWidget);
+    expect(find.byKey(const Key('pbooking-mock-pb-4-confirm')), findsNothing);
+    expect(tester.widget<Text>(find.byKey(const Key('pbooking-mock-pb-4-status'))).data, 'ชำระแล้ว', reason: 'declining moves no money and keeps the status');
+  });
+
+  test('mock booking actions follow the server rules', () async {
+    final admin = MockRepository();
+    await admin.login(email: 'partner-admin@example.com', password: 'password123');
+    await admin.confirmPartnerBooking('mock-partner-1', 'mock-pb-2');
+    expect(() => admin.confirmPartnerBooking('mock-partner-1', 'mock-pb-2'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 409)));
+    expect(() => admin.declinePartnerBooking('mock-partner-1', 'mock-pb-5', 'no'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 400)));
+    await admin.declinePartnerBooking('mock-partner-1', 'mock-pb-5', 'ไม่มีรถว่าง');
+    expect(() => admin.confirmPartnerBooking('mock-partner-1', 'mock-pb-5'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 409)));
+    expect((await admin.partnerBookings('mock-partner-1', status: 'PAID')).items.map((b) => (b.id, b.declined)), [('mock-pb-4', false), ('mock-pb-5', true)]);
+    final finance = MockRepository();
+    await finance.login(email: 'partner-finance@example.com', password: 'password123');
+    expect(() => finance.confirmPartnerBooking('mock-partner-1', 'mock-pb-4'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 404)));
+  });
+
+  test('HTTP: confirm and decline', () async {
+    final seen = <String>[];
+    final repo = HttpRepository(
+      baseUrl: 'https://api.example.test',
+      mode: ApiMode.beta,
+      client: MockClient((req) async {
+        if (req.url.path == '/auth/login') {
+          return _json(200, {'data': {'access_token': 'tok', 'token_type': 'Bearer', 'user': {'id': 'u', 'email': 'a@b.c', 'display_name': 'A'}}});
+        }
+        seen.add('${req.method} ${req.url.path} ${req.body}');
+        return req.url.path.endsWith('/confirm')
+            ? _json(200, {'data': {'id': 'b1', 'status': 'CONFIRMED'}})
+            : _json(409, {'error': {'code': 'CONFLICT', 'message': 'this booking was already declined'}});
+      }),
+    );
+    await repo.login(email: 'a@b.c', password: 'password1');
+    await repo.confirmPartnerBooking('p1', 'b1');
+    await expectLater(repo.declinePartnerBooking('p1', 'b1', 'ไม่มีรถว่าง'), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'CONFLICT')));
+    expect(seen, ['POST /partner/p1/bookings/b1/confirm ', 'POST /partner/p1/bookings/b1/decline {"reason":"ไม่มีรถว่าง"}']);
+    expect(PartnerBooking.fromJson({'id': 'x', 'status': 'PAID', 'declined': true}).actionable, isFalse);
   });
 }

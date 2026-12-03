@@ -905,10 +905,48 @@ paths:
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:
-        '200': { description: "data: { items: [{id, booking_code, status, title, service_date, quantity, total_amount, currency, customer_first_name, created_at}], total, limit, offset }" }
+        '200': { description: "data: { items: [{id, booking_code, status, title, service_date, quantity, total_amount, currency, customer_first_name, created_at, declined}], total, limit, offset }. declined: the partner said it cannot serve it and the Sabai team is handling it." }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /partner/{pid}/bookings/{bid}/confirm:
+    post:
+      summary: "PARTNER: confirm a paid booking of an own product (owner or PARTNER_ADMIN), audited"
+      description: PAID -> CONFIRMED; the customer gets a notification. 409 when not PAID or already declined.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pid, in: path, required: true, schema: { type: string } }
+        - { name: bid, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: "data: { id, status: CONFIRMED }" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Not paid, or already declined" }
+  /partner/{pid}/bookings/{bid}/decline:
+    post:
+      summary: "PARTNER: say a paid booking cannot be served (owner or PARTNER_ADMIN), audited"
+      description: >-
+        Opens a dispute (reason PARTNER_DECLINED) for the Sabai team. Moves no money and does not change the booking:
+        any refund goes through the normal refund flow with its approval limits. 409 when not PAID or already declined.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pid, in: path, required: true, schema: { type: string } }
+        - { name: bid, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 1000 }
+      responses:
+        '201': { description: "data: { dispute_id, status: OPEN }" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Not paid, or already declined" }
   /partner/{pid}/settlements:
     get:
       summary: "PARTNER: own settlement batches (owner or PARTNER_FINANCE)"

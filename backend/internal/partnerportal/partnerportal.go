@@ -104,6 +104,8 @@ func RegisterRoutes(secured *gin.RouterGroup, db *sql.DB) {
 	g.PATCH("/:pid/availability/:aid", auth.RequirePermission("partner.manage.own"), updateAvailability(db))
 	g.POST("/:pid/products/:prod/availability", auth.RequirePermission("partner.manage.own"), createAvailability(db))
 	g.PATCH("/:pid/inventory-items/:iid", auth.RequirePermission("partner.manage.own"), setItemStatus(db))
+	g.POST("/:pid/bookings/:bid/confirm", auth.RequirePermission("partner.manage.own"), confirmBooking(db))
+	g.POST("/:pid/bookings/:bid/decline", auth.RequirePermission("partner.manage.own"), declineBooking(db))
 }
 
 type product struct {
@@ -173,6 +175,7 @@ type booking struct {
 	Currency     string  `json:"currency"`
 	CustomerName string  `json:"customer_first_name"`
 	CreatedAt    string  `json:"created_at"`
+	Declined     bool    `json:"declined"` // the partner said it cannot serve it; the Sabai team is handling it
 }
 
 // Bookings a partner sees: money received or later. Unpaid drafts and failed payments are not theirs to act on.
@@ -209,7 +212,8 @@ func bookings(db *sql.DB) gin.HandlerFunc {
 			COALESCE((SELECT SUM(bi.quantity) FROM booking_items bi WHERE bi.booking_id = b.id AND bi.deleted_at IS NULL), 0),
 			CAST(b.total_amount AS CHAR), b.currency_code,
 			COALESCE((SELECT up.first_name FROM user_profiles up WHERE up.user_id = b.user_id LIMIT 1), ''),
-			DATE_FORMAT(b.created_at, `+dbtime.SQLDateTime+`)
+			DATE_FORMAT(b.created_at, `+dbtime.SQLDateTime+`),
+			EXISTS (SELECT 1 FROM disputes d WHERE d.booking_id = b.id AND d.reason = '`+declineReason+`' AND d.status IN ('OPEN','IN_REVIEW') AND d.deleted_at IS NULL)
 			FROM bookings b WHERE `+cond+` ORDER BY b.created_at DESC, b.id DESC LIMIT ? OFFSET ?`, append(append([]any{}, args...), limit, offset)...)
 		if err != nil {
 			apiresponse.Internal(c)
@@ -219,7 +223,7 @@ func bookings(db *sql.DB) gin.HandlerFunc {
 		items := []booking{}
 		for rows.Next() {
 			var b booking
-			if err := rows.Scan(&b.ID, &b.Code, &b.Status, &b.Title, &b.ServiceDate, &b.Quantity, &b.Total, &b.Currency, &b.CustomerName, &b.CreatedAt); err != nil {
+			if err := rows.Scan(&b.ID, &b.Code, &b.Status, &b.Title, &b.ServiceDate, &b.Quantity, &b.Total, &b.Currency, &b.CustomerName, &b.CreatedAt, &b.Declined); err != nil {
 				apiresponse.Internal(c)
 				return
 			}
