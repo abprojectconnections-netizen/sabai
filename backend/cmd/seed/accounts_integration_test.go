@@ -23,6 +23,11 @@ func TestRoleAccountsAreIdempotentAndCanSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	// a demo partner owned by the no-login placeholder, as the catalogue seed creates it
+	now := time.Now().UTC()
+	placeholder, partner := "00000000-0000-4000-8000-00000000d001", "00000000-0000-4000-8000-00000000d002"
+	db.Exec("INSERT IGNORE INTO users (id, created_at, updated_at, email, status) VALUES (?, ?, ?, 'demo-partner@sabai.example', 'ACTIVE')", placeholder, now, now)
+	db.Exec("INSERT IGNORE INTO partners (id, created_at, updated_at, owner_user_id, legal_name, status) VALUES (?, ?, ?, (SELECT id FROM users WHERE email = 'demo-partner@sabai.example'), 'demo partner (seed test)', 'APPROVED')", partner, now, now)
 	const pw = "ci-only-seed-password-1"
 	run := func(reset bool, password string) []string {
 		tx, err := db.Begin()
@@ -56,6 +61,19 @@ func TestRoleAccountsAreIdempotentAndCanSignIn(t *testing.T) {
 		if _, err := svc.Login(context.Background(), a.email, pw); err != nil {
 			t.Errorf("%s cannot sign in with the seed password: %v", a.email, err)
 		}
+	}
+
+	var owner string
+	db.QueryRow("SELECT u.email FROM partners p JOIN users u ON u.id = p.owner_user_id WHERE p.id = (" + demoPartnerQuery + ")").Scan(&owner)
+	if owner != "partner@sabai.test" {
+		t.Errorf("demo partner owner = %q, want partner@sabai.test", owner)
+	}
+	var members int
+	db.QueryRow(`SELECT COUNT(*) FROM partner_users pu JOIN users u ON u.id = pu.user_id
+		WHERE pu.partner_id = (` + demoPartnerQuery + `) AND pu.deleted_at IS NULL
+		AND ((u.email = 'partner-admin@sabai.test' AND pu.partner_role = 'PARTNER_ADMIN') OR (u.email = 'partner-finance@sabai.test' AND pu.partner_role = 'PARTNER_FINANCE'))`).Scan(&members)
+	if members != 2 {
+		t.Errorf("partner members = %d, want 2 (no duplicates after two runs)", members)
 	}
 
 	run(true, "a-new-local-password-2")

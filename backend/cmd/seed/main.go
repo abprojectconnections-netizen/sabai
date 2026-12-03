@@ -175,7 +175,8 @@ func seed(db *sql.DB, days int) error {
 		}
 	}
 	// a re-run must find the supplier/partner that already exist, whatever ids an earlier run gave them
-	if err := tx.QueryRow("SELECT id FROM partners WHERE owner_user_id = (SELECT id FROM users WHERE email = 'demo-partner@sabai.example')").Scan(&partner); err != nil {
+	// (-accounts hands the demo partner to partner@sabai.test, so look for either owner)
+	if err := tx.QueryRow(demoPartnerQuery).Scan(&partner); err != nil {
 		return err
 	}
 	if err := tx.QueryRow("SELECT id FROM suppliers WHERE adapter_code = 'dev-seed'").Scan(&supplier); err != nil {

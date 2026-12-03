@@ -775,6 +775,58 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Refund is in the wrong state" }
         '503': { $ref: '#/components/responses/FinancialDisabled' }
+  /partner/me:
+    get:
+      summary: "PARTNER: partners the caller works for (needs partner.manage.own or settlement.read.own)"
+      description: >-
+        Owner (partners.owner_user_id) or member (partner_users: PARTNER_ADMIN, PARTNER_FINANCE). can_manage: products and
+        bookings (partner.manage.own + OWNER/PARTNER_ADMIN). can_finance: settlements (settlement.read.own + OWNER/PARTNER_FINANCE).
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: "data: { partners: [{partner_id, legal_name, status, member_role, can_manage, can_finance}] }" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /partner/{pid}/products:
+    get:
+      summary: "PARTNER: own products with price from and the next 30 days' capacity"
+      description: 404 when the caller is not a member allowed to manage this partner (other partners are not revealed).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pid, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200': { description: "data: { items: [{id, title, category, confirmation_mode, price_from, next_30_days_remaining, next_30_days_sold}], total, limit, offset }" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /partner/{pid}/bookings:
+    get:
+      summary: "PARTNER: own paid-or-later bookings, newest first"
+      description: >-
+        Customer data is minimised to the first name; no e-mail, phone or payment details. Unpaid drafts and failed
+        payments are not listed.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pid, in: path, required: true, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, pattern: '^[A-Za-z_]{1,40}$' } }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200': { description: "data: { items: [{id, booking_code, status, title, service_date, quantity, total_amount, currency, customer_first_name, created_at}], total, limit, offset }" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /partner/{pid}/settlements:
+    get:
+      summary: "PARTNER: own settlement batches (owner or PARTNER_FINANCE)"
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pid, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200': { description: "data: { items: [{id, period_from, period_to, currency, gross_sales, commission_total, fees_total, refunds_total, net_amount, status, on_hold_reason, paid_at}], total, limit, offset }" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /portal/refunds:
     get:
       summary: "FINANCE: refund work queue (needs refund.review or refund.approve)"
