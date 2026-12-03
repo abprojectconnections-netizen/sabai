@@ -102,6 +102,8 @@ func RegisterRoutes(secured *gin.RouterGroup, db *sql.DB) {
 	g.GET("/:pid/settlements", auth.RequirePermission("settlement.read.own"), settlements(db))
 	g.GET("/:pid/products/:prod/availability", auth.RequirePermission("partner.manage.own"), availability(db))
 	g.PATCH("/:pid/availability/:aid", auth.RequirePermission("partner.manage.own"), updateAvailability(db))
+	g.POST("/:pid/products/:prod/availability", auth.RequirePermission("partner.manage.own"), createAvailability(db))
+	g.PATCH("/:pid/inventory-items/:iid", auth.RequirePermission("partner.manage.own"), setItemStatus(db))
 }
 
 type product struct {

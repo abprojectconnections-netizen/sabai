@@ -870,12 +870,69 @@ class MockRepository implements AppRepository {
         ];
       });
 
+  final Map<String, PartnerInventoryItem> _mockItems = {
+    'mock-sp-1': const PartnerInventoryItem(id: 'mock-sp-1-item', sku: 'DAY-TOUR', status: 'ACTIVE'),
+    'mock-sp-2': const PartnerInventoryItem(id: 'mock-sp-2-item', sku: 'CAR', status: 'ACTIVE'),
+  };
+
+  void _requireMockProduct(String productId) {
+    if (!_mockItems.containsKey(productId)) throw const ApiError(code: 'NOT_FOUND', message: 'product not found', status: 404);
+  }
+
   @override
-  Future<List<PartnerAvailabilityDay>> partnerAvailability(String partnerId, String productId, {String? from, int days = 30}) async {
+  Future<PartnerAvailabilityView> partnerAvailability(String partnerId, String productId, {String? from, int days = 30}) async {
     _partnerScope(partnerId, (m) => m.canManage);
-    if (productId != 'mock-sp-1' && productId != 'mock-sp-2') throw const ApiError(code: 'NOT_FOUND', message: 'product not found', status: 404);
+    _requireMockProduct(productId);
     if (days < 1 || days > 90) throw const ApiError(code: 'VALIDATION_ERROR', message: 'days must be 1-90', status: 400);
-    return _availabilityOf(productId).take(days).toList();
+    return PartnerAvailabilityView(days: _availabilityOf(productId).take(days).toList(), items: [_mockItems[productId]!]);
+  }
+
+  @override
+  Future<(int, int)> openPartnerDays(String partnerId, String productId,
+      {required String inventoryItemId, required String from, required String to, required int quantityTotal, required String basePrice}) async {
+    _partnerScope(partnerId, (m) => m.canManage);
+    _requireMockProduct(productId);
+    final item = _mockItems[productId]!;
+    if (item.id != inventoryItemId) throw const ApiError(code: 'NOT_FOUND', message: 'inventory item not found', status: 404);
+    final f = DateTime.tryParse('${from}T00:00:00Z'), t = DateTime.tryParse('${to}T00:00:00Z');
+    final today = DateTime.now().toUtc();
+    final todayDate = DateTime.utc(today.year, today.month, today.day);
+    String? problem;
+    if (f == null || t == null || from.length != 10 || to.length != 10) {
+      problem = 'from and to must be YYYY-MM-DD';
+    } else if (f.isBefore(todayDate)) {
+      problem = 'from cannot be in the past';
+    } else if (t.isBefore(f) || t.difference(f).inDays >= 90) {
+      problem = 'to must be on or after from, at most 90 days in one request';
+    } else if (quantityTotal < 0 || quantityTotal > 100000) {
+      problem = 'quantity_total must be 0-100000';
+    } else if (!partnerPriceRe.hasMatch(basePrice)) {
+      problem = 'base_price is invalid';
+    }
+    if (problem != null) throw ApiError(code: 'VALIDATION_ERROR', message: problem, status: 400);
+    final list = _availabilityOf(productId);
+    var created = 0, total = 0;
+    for (var d = f!; !d.isAfter(t!); d = d.add(const Duration(days: 1))) {
+      total++;
+      final iso = d.toIso8601String().substring(0, 10);
+      if (list.any((a) => a.serviceDate == iso)) continue;
+      list.add(PartnerAvailabilityDay(id: '$productId-$iso', sku: item.sku, serviceDate: iso, quantityTotal: quantityTotal, quantitySold: 0,
+          basePrice: double.parse(basePrice).toStringAsFixed(2)));
+      created++;
+    }
+    list.sort((a, b) => a.serviceDate.compareTo(b.serviceDate));
+    return (created, total - created);
+  }
+
+  @override
+  Future<PartnerInventoryItem> setPartnerItemStatus(String partnerId, String itemId, String status) async {
+    _partnerScope(partnerId, (m) => m.canManage);
+    if (status != 'ACTIVE' && status != 'PAUSED') throw const ApiError(code: 'VALIDATION_ERROR', message: 'status must be ACTIVE or PAUSED', status: 400);
+    final key = _mockItems.keys.where((k) => _mockItems[k]!.id == itemId).firstOrNull;
+    if (key == null) throw const ApiError(code: 'NOT_FOUND', message: 'inventory item not found', status: 404);
+    final it = _mockItems[key]!;
+    if (it.retired) throw const ApiError(code: 'CONFLICT', message: 'a retired item cannot be changed', status: 409);
+    return _mockItems[key] = PartnerInventoryItem(id: it.id, sku: it.sku, status: status);
   }
 
   @override

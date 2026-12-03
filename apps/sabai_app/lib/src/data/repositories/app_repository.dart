@@ -162,7 +162,15 @@ abstract class AppRepository {
 
   /// GET /partner/{pid}/products/{prod}/availability (owner, partner admin): capacity and price per day from [from]
   /// (default today) for [days] days (1-90).
-  Future<List<PartnerAvailabilityDay>> partnerAvailability(String partnerId, String productId, {String? from, int days = 30});
+  Future<PartnerAvailabilityView> partnerAvailability(String partnerId, String productId, {String? from, int days = 30});
+
+  /// POST /partner/{pid}/products/{prod}/availability: open sale days [from, to] (YYYY-MM-DD, at most 90) for one item.
+  /// Days that already exist are left as they are. Returns (created, skipped).
+  Future<(int, int)> openPartnerDays(String partnerId, String productId,
+      {required String inventoryItemId, required String from, required String to, required int quantityTotal, required String basePrice});
+
+  /// PATCH /partner/{pid}/inventory-items/{iid}: pause (PAUSED) or resume (ACTIVE) selling an item.
+  Future<PartnerInventoryItem> setPartnerItemStatus(String partnerId, String itemId, String status);
 
   /// PATCH /partner/{pid}/availability/{aid}: change capacity and/or price of one future day; audited by the server.
   Future<PartnerAvailabilityDay> updatePartnerAvailability(String partnerId, String availabilityId, {int? quantityTotal, String? basePrice});

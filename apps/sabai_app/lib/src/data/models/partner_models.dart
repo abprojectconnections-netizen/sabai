@@ -197,3 +197,27 @@ class PartnerAvailabilityDay {
 
 /// The same rule the server applies to base_price: a non-negative amount with at most 2 decimals.
 final partnerPriceRe = RegExp(r'^[0-9]{1,8}(\.[0-9]{1,2})?$');
+
+/// An item of a partner's product (a sellable unit with its own days). ACTIVE sells; PAUSED is hidden from the
+/// catalogue and refuses new bookings; RETIRED is final and only the platform sets it.
+class PartnerInventoryItem {
+  const PartnerInventoryItem({required this.id, required this.sku, required this.status});
+
+  final String id;
+  final String sku;
+  final String status;
+
+  bool get active => status == 'ACTIVE';
+  bool get retired => status == 'RETIRED';
+
+  factory PartnerInventoryItem.fromJson(Map<String, dynamic> j) =>
+      PartnerInventoryItem(id: _s(j['id']), sku: _s(j['sku']), status: _s(j['status']));
+}
+
+/// GET /partner/{pid}/products/{prod}/availability: the days and the product's items.
+class PartnerAvailabilityView {
+  const PartnerAvailabilityView({required this.days, required this.items});
+
+  final List<PartnerAvailabilityDay> days;
+  final List<PartnerInventoryItem> items;
+}
