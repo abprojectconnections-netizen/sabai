@@ -29,7 +29,7 @@ func TestPartnerPortalAccessPerRole(t *testing.T) {
 	base := "/api/v1/partner/" + i.partner
 	want := map[string]map[string]int{
 		"owner":   {"/products": 200, "/bookings": 200, "/settlements": 200},
-		"admin":   {"/products": 200, "/bookings": 200, "/settlements": 404},
+		"admin":   {"/products": 200, "/bookings": 200, "/settlements": 403}, // PARTNER_ADMIN has no settlement.read.own
 		"finance": {"/products": 403, "/bookings": 403, "/settlements": 200}, // PARTNER_FINANCE has no partner.manage.own
 	}
 	who := map[string]user{"owner": owner, "admin": admin, "finance": finance}
