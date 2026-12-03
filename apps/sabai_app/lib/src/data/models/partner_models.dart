@@ -1,0 +1,148 @@
+String? _opt(Object? v) => v?.toString();
+String _s(Object? v, [String d = '']) => (v ?? d).toString();
+int _i(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
+
+/// A partner the signed-in person works for, as GET /partner/me reports it. The server decides what they may see:
+/// [canManage] products and bookings (owner, partner admin), [canFinance] settlements (owner, partner finance).
+class PartnerMembership {
+  const PartnerMembership({
+    required this.partnerId,
+    required this.legalName,
+    required this.status,
+    required this.memberRole,
+    required this.canManage,
+    required this.canFinance,
+  });
+
+  final String partnerId;
+  final String legalName;
+  final String status;
+  final String memberRole;
+  final bool canManage;
+  final bool canFinance;
+
+  String get roleTh => switch (memberRole) {
+        'OWNER' => 'เจ้าของ',
+        'PARTNER_ADMIN' => 'ผู้ดูแลร้าน',
+        'PARTNER_FINANCE' => 'การเงินของร้าน',
+        _ => memberRole,
+      };
+
+  factory PartnerMembership.fromJson(Map<String, dynamic> j) => PartnerMembership(
+        partnerId: _s(j['partner_id']),
+        legalName: _s(j['legal_name']),
+        status: _s(j['status']),
+        memberRole: _s(j['member_role']),
+        canManage: j['can_manage'] == true,
+        canFinance: j['can_finance'] == true,
+      );
+}
+
+class PartnerProduct {
+  const PartnerProduct({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.confirmationMode,
+    this.priceFrom,
+    this.next30Remaining = 0,
+    this.next30Sold = 0,
+  });
+
+  final String id;
+  final String title;
+  final String category;
+  final String confirmationMode;
+  final String? priceFrom;
+  final int next30Remaining;
+  final int next30Sold;
+
+  factory PartnerProduct.fromJson(Map<String, dynamic> j) => PartnerProduct(
+        id: _s(j['id']),
+        title: _s(j['title']),
+        category: _s(j['category']),
+        confirmationMode: _s(j['confirmation_mode']),
+        priceFrom: _opt(j['price_from']),
+        next30Remaining: _i(j['next_30_days_remaining']),
+        next30Sold: _i(j['next_30_days_sold']),
+      );
+}
+
+/// A booking of the partner's product. Customer data is the first name only (the server sends nothing more).
+class PartnerBooking {
+  const PartnerBooking({
+    required this.id,
+    required this.code,
+    required this.status,
+    required this.title,
+    required this.quantity,
+    required this.totalAmount,
+    required this.customerFirstName,
+    required this.createdAt,
+    this.serviceDate,
+  });
+
+  final String id;
+  final String code;
+  final String status;
+  final String title;
+  final String? serviceDate;
+  final int quantity;
+  final String totalAmount;
+  final String customerFirstName;
+  final String createdAt;
+
+  factory PartnerBooking.fromJson(Map<String, dynamic> j) => PartnerBooking(
+        id: _s(j['id']),
+        code: _s(j['booking_code']),
+        status: _s(j['status']),
+        title: _s(j['title']),
+        serviceDate: _opt(j['service_date']),
+        quantity: _i(j['quantity']),
+        totalAmount: _s(j['total_amount'], '0'),
+        customerFirstName: _s(j['customer_first_name']),
+        createdAt: _s(j['created_at']),
+      );
+}
+
+class PartnerSettlement {
+  const PartnerSettlement({
+    required this.id,
+    required this.periodFrom,
+    required this.periodTo,
+    required this.grossSales,
+    required this.commissionTotal,
+    required this.feesTotal,
+    required this.refundsTotal,
+    required this.netAmount,
+    required this.status,
+    this.onHoldReason,
+    this.paidAt,
+  });
+
+  final String id;
+  final String periodFrom;
+  final String periodTo;
+  final String grossSales;
+  final String commissionTotal;
+  final String feesTotal;
+  final String refundsTotal;
+  final String netAmount;
+  final String status;
+  final String? onHoldReason;
+  final String? paidAt;
+
+  factory PartnerSettlement.fromJson(Map<String, dynamic> j) => PartnerSettlement(
+        id: _s(j['id']),
+        periodFrom: _s(j['period_from']),
+        periodTo: _s(j['period_to']),
+        grossSales: _s(j['gross_sales'], '0'),
+        commissionTotal: _s(j['commission_total'], '0'),
+        feesTotal: _s(j['fees_total'], '0'),
+        refundsTotal: _s(j['refunds_total'], '0'),
+        netAmount: _s(j['net_amount'], '0'),
+        status: _s(j['status']),
+        onHoldReason: _opt(j['on_hold_reason']),
+        paidAt: _opt(j['paid_at']),
+      );
+}

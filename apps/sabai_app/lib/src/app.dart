@@ -14,6 +14,7 @@ import 'state/coupons_controller.dart';
 import 'state/finance_controller.dart';
 import 'state/moderation_controller.dart';
 import 'state/notifications_controller.dart';
+import 'state/partner_controller.dart';
 import 'state/reviews_controller.dart';
 import 'state/settings_controller.dart';
 import 'state/staff_queues_controller.dart';
@@ -96,6 +97,14 @@ class SabaiApp extends StatelessWidget {
           create: (_) => TicketsController(repository),
           update: (_, app, c) {
             final x = c ?? TicketsController(repository);
+            if (!app.signedIn) x.reset();
+            return x;
+          },
+        ),
+        ChangeNotifierProxyProvider<AppState, PartnerController>(
+          create: (_) => PartnerController(repository),
+          update: (_, app, c) {
+            final x = c ?? PartnerController(repository);
             if (!app.signedIn) x.reset();
             return x;
           },

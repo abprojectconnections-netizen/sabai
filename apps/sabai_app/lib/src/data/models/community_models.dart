@@ -167,6 +167,10 @@ class AccountInfo {
   /// settlement.review / settlement.approve: partner settlement batches (Finance Manager).
   bool get canViewSettlements => permissions.contains('settlement.review') || permissions.contains('settlement.approve');
 
+  /// partner.manage.own / settlement.read.own: people who work for a partner (owner, partner admin, partner finance).
+  /// Which partners, and what of them, comes from GET /partner/me.
+  bool get isPartnerUser => permissions.contains('partner.manage.own') || permissions.contains('settlement.read.own');
+
   /// Whether the finance screen has anything to show this person.
   bool get hasFinance => canViewRefundQueue || canViewSettlements;
 

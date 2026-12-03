@@ -3,6 +3,7 @@ import '../models/admin_models.dart';
 import '../models/community_models.dart';
 import '../models/engagement_models.dart';
 import '../models/finance_models.dart';
+import '../models/partner_models.dart';
 import '../models/models.dart';
 import '../models/staff_models.dart';
 import '../models/support_models.dart';
@@ -510,7 +511,8 @@ class MockRepository implements AppRepository {
         reasons: ['MISLEADING']),
   ];
 
-  /// In the offline mock, an address starting with "staff@" simulates a Staff member (moderation and all work queues), "officer@" a Booking Officer (bookings and disputes), "admin@" a System Admin, "auditor@" an Auditor, "refund@" a Refund Officer (limit 5,000) and "finance@" a Finance Manager (refunds, settlements).
+  /// In the offline mock, an address starting with "staff@" simulates a Staff member (moderation and all work queues), "officer@" a Booking Officer (bookings and disputes), "admin@" a System Admin, "auditor@" an Auditor, "refund@" a Refund Officer (limit 5,000), "finance@" a Finance Manager (refunds, settlements) and
+/// "partner@" / "partner-admin@" / "partner-finance@" the owner / admin / finance person of a demo partner.
   @override
   Future<AccountInfo> accountInfo() async {
     _requireSignIn();
@@ -528,6 +530,12 @@ class MockRepository implements AppRepository {
       return const AccountInfo(roles: ['ADMIN'], permissions: ['user.manage', 'config.manage', 'role.request', 'role.approve']);
     }
     if (_email.startsWith('auditor@')) return const AccountInfo(roles: ['AUDITOR'], permissions: ['audit.read', 'portal.read']);
+    // partner people: partner@ owns the demo partner, partner-admin@ and partner-finance@ are its members
+    if (_email.startsWith('partner@')) {
+      return const AccountInfo(roles: ['PARTNER'], permissions: ['partner.manage.own', 'settlement.read.own']);
+    }
+    if (_email.startsWith('partner-admin@')) return const AccountInfo(roles: ['PARTNER_ADMIN'], permissions: ['partner.manage.own']);
+    if (_email.startsWith('partner-finance@')) return const AccountInfo(roles: ['PARTNER_FINANCE'], permissions: ['settlement.read.own']);
     if (_email.startsWith('refund@')) {
       return const AccountInfo(roles: ['REFUND_OFFICER'], permissions: ['portal.read', 'refund.review', 'refund.approve']);
     }
@@ -779,6 +787,74 @@ class MockRepository implements AppRepository {
   }
 
   bool _mockRefundRetried = false;
+
+  // ---- partner portal (same scoping as the server: owner/admin manage, owner/finance see settlements) ----
+
+  static const _mockPartnerId = 'mock-partner-1';
+
+  PartnerMembership? _mockMembership() {
+    final role = _email.startsWith('partner@')
+        ? 'OWNER'
+        : _email.startsWith('partner-admin@')
+            ? 'PARTNER_ADMIN'
+            : _email.startsWith('partner-finance@')
+                ? 'PARTNER_FINANCE'
+                : null;
+    if (role == null) return null;
+    return PartnerMembership(
+      partnerId: _mockPartnerId,
+      legalName: 'ตัวอย่างทัวร์แอนด์เทรเวล (ข้อมูลทดสอบ)',
+      status: 'APPROVED',
+      memberRole: role,
+      canManage: role != 'PARTNER_FINANCE',
+      canFinance: role != 'PARTNER_ADMIN',
+    );
+  }
+
+  PartnerMembership _partnerScope(String partnerId, bool Function(PartnerMembership) need) {
+    _requireSignIn();
+    if (!_account().isPartnerUser) throw const ApiError(code: 'FORBIDDEN', message: 'forbidden', status: 403);
+    final m = _mockMembership();
+    if (m == null || m.partnerId != partnerId || !need(m)) throw const ApiError(code: 'NOT_FOUND', message: 'partner not found', status: 404);
+    return m;
+  }
+
+  @override
+  Future<List<PartnerMembership>> partnerMemberships() async {
+    _requireSignIn();
+    if (!_account().isPartnerUser) throw const ApiError(code: 'FORBIDDEN', message: 'forbidden', status: 403);
+    final m = _mockMembership();
+    return m == null ? const [] : [m];
+  }
+
+  @override
+  Future<StaffPage<PartnerProduct>> partnerProducts(String partnerId, {int offset = 0, int limit = 20}) async {
+    _partnerScope(partnerId, (m) => m.canManage);
+    return _page(const [
+      PartnerProduct(id: 'mock-sp-1', title: 'ทัวร์เกาะพีพีเต็มวัน', category: 'TOUR', confirmationMode: 'INSTANT', priceFrom: '1490.00', next30Remaining: 312, next30Sold: 18),
+      PartnerProduct(id: 'mock-sp-2', title: 'รถรับส่งสนามบินภูเก็ต', category: 'TRANSFER', confirmationMode: 'MANUAL', priceFrom: '650.00', next30Remaining: 85, next30Sold: 5),
+    ], offset, limit);
+  }
+
+  @override
+  Future<StaffPage<PartnerBooking>> partnerBookings(String partnerId, {String status = '', int offset = 0, int limit = 20}) async {
+    _partnerScope(partnerId, (m) => m.canManage);
+    const all = [
+      PartnerBooking(id: 'mock-pb-1', code: 'SB-24030', status: 'CONFIRMED', title: 'ทัวร์เกาะพีพีเต็มวัน', serviceDate: '2030-02-14', quantity: 2, totalAmount: '2980.00', customerFirstName: 'สมชาย', createdAt: '2030-01-12T04:00:00Z'),
+      PartnerBooking(id: 'mock-pb-2', code: 'SB-24031', status: 'PAID', title: 'รถรับส่งสนามบินภูเก็ต', serviceDate: '2030-02-15', quantity: 1, totalAmount: '650.00', customerFirstName: 'มาลี', createdAt: '2030-01-12T06:30:00Z'),
+      PartnerBooking(id: 'mock-pb-3', code: 'SB-23990', status: 'CANCELLED', title: 'ทัวร์เกาะพีพีเต็มวัน', serviceDate: '2030-01-20', quantity: 3, totalAmount: '4470.00', customerFirstName: 'อนันต์', createdAt: '2030-01-05T02:10:00Z'),
+    ];
+    return _page([for (final b in all) if (status.isEmpty || b.status == status) b], offset, limit);
+  }
+
+  @override
+  Future<StaffPage<PartnerSettlement>> partnerSettlements(String partnerId, {int offset = 0, int limit = 20}) async {
+    _partnerScope(partnerId, (m) => m.canFinance);
+    return _page(const [
+      PartnerSettlement(id: 'mock-ps-2', periodFrom: '2029-12-01', periodTo: '2029-12-31', grossSales: '29000.00', commissionTotal: '1450.00', feesTotal: '0.00', refundsTotal: '0.00', netAmount: '27550.00', status: 'UNDER_REVIEW'),
+      PartnerSettlement(id: 'mock-ps-1', periodFrom: '2029-11-01', periodTo: '2029-11-30', grossSales: '18000.00', commissionTotal: '900.00', feesTotal: '0.00', refundsTotal: '1000.00', netAmount: '16100.00', status: 'PAID', paidAt: '2029-12-08T03:00:00Z'),
+    ], offset, limit);
+  }
 
   // ---- finance queues (same rules as the server: limits by role, never one's own refund, separation of duties) ----
 
