@@ -121,3 +121,8 @@ Console → **ฟีเจอร์ที่ปิดเปิดได้** app
 - **คำขอคืนเงิน**: queue from `GET /portal/refunds` (default: awaiting approval), the person's approval limit, and only the actions the server computed for them (approve within the limit, reject, pay out again after a PSP failure; never their own refund). Approve/reject ask for confirmation and an audited reason.
 - **รอบจ่ายพาร์ตเนอร์**: batches from `GET /portal/settlements` with review → approve → payout; whoever created or reviewed a batch is never offered "approve".
 - Offline mock: `refund@…` (Refund Officer, limit ฿5,000) and `finance@…` (Finance Manager: refunds up to ฿50,000 and settlements). Against the real backend use the role accounts from `go run ./cmd/seed -yes -accounts` (backend/docs/run-local.md).
+
+## Update: partner portal (phones and desktop)
+- Profile → **ร้านของฉัน** for people who work for a partner (`partner.manage.own` / `settlement.read.own`). The server (`GET /partner/me`) says which partners and what of each: owner = products, bookings and settlements; partner admin = products and bookings; partner finance = settlements. Several partners: a picker at the top.
+- Read-only in this version: products (price from, next 30 days sold/remaining), paid-or-later bookings (customer first name only), settlement batches with the net amount and payout date.
+- Offline mock: `partner@…` (owner), `partner-admin@…`, `partner-finance@…`. Real backend: `partner@sabai.test`, `partner-admin@sabai.test`, `partner-finance@sabai.test` from `go run ./cmd/seed -yes -accounts`.

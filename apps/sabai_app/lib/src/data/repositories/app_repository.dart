@@ -2,6 +2,7 @@ import '../models/admin_models.dart';
 import '../models/community_models.dart';
 import '../models/engagement_models.dart';
 import '../models/finance_models.dart';
+import '../models/partner_models.dart';
 import '../models/models.dart';
 import '../models/staff_models.dart';
 import '../models/support_models.dart';
@@ -146,6 +147,18 @@ abstract class AppRepository {
 
   /// GET /portal/settlements (settlement.review or settlement.approve).
   Future<StaffPage<FinanceSettlement>> financeSettlements({String status = '', int offset = 0, int limit = 20});
+
+  /// GET /partner/me: the partners this person works for and what they may see of each.
+  Future<List<PartnerMembership>> partnerMemberships();
+
+  /// GET /partner/{pid}/products (owner, partner admin).
+  Future<StaffPage<PartnerProduct>> partnerProducts(String partnerId, {int offset = 0, int limit = 20});
+
+  /// GET /partner/{pid}/bookings (owner, partner admin): paid or later, customer first name only.
+  Future<StaffPage<PartnerBooking>> partnerBookings(String partnerId, {String status = '', int offset = 0, int limit = 20});
+
+  /// GET /partner/{pid}/settlements (owner, partner finance).
+  Future<StaffPage<PartnerSettlement>> partnerSettlements(String partnerId, {int offset = 0, int limit = 20});
 
   /// POST /portal/settlements/{id}/review|approve|payout.
   Future<void> settlementAction({required String id, required String action});

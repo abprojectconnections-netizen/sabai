@@ -104,5 +104,72 @@ func seedAccounts(tx *sql.Tx, now time.Time, password string, resetPasswords boo
 		}
 		report = append(report, fmt.Sprintf("%-28s %-16s %s", a.email, a.role, state))
 	}
-	return report, nil
+	links, err := linkDemoPartner(tx, now)
+	if err != nil {
+		return nil, err
+	}
+	return append(report, links...), nil
+}
+
+// demoPartnerQuery finds the demo partner whoever owns it now (the no-login placeholder, or partner@sabai.test).
+const demoPartnerQuery = `SELECT id FROM partners WHERE owner_user_id IN
+	(SELECT id FROM users WHERE email IN ('demo-partner@sabai.example', 'partner@sabai.test')) ORDER BY created_at, id LIMIT 1`
+
+// linkDemoPartner gives the partner accounts a real partner to work on: partner@ becomes the owner of the demo partner
+// (from the placeholder that cannot sign in), partner-admin@ and partner-finance@ become its members. Audited.
+func linkDemoPartner(tx *sql.Tx, now time.Time) ([]string, error) {
+	var partnerID string
+	switch err := tx.QueryRow(demoPartnerQuery).Scan(&partnerID); {
+	case errors.Is(err, sql.ErrNoRows):
+		return []string{"(no demo partner yet: partner accounts are not linked)"}, nil
+	case err != nil:
+		return nil, err
+	}
+	userID := func(email string) (string, error) {
+		var id string
+		err := tx.QueryRow("SELECT id FROM users WHERE email = ? AND deleted_at IS NULL", email).Scan(&id)
+		return id, err
+	}
+	audit := func(action, subject string, after string) error {
+		_, err := tx.Exec("INSERT INTO audit_logs (id, created_at, updated_at, action, subject_type, subject_id, after_json) VALUES (?, ?, ?, ?, 'partner', ?, ?)",
+			uuid.NewString(), now, now, action, subject, after)
+		return err
+	}
+	var out []string
+	owner, err := userID("partner@sabai.test")
+	if err != nil {
+		return nil, err
+	}
+	res, err := tx.Exec(`UPDATE partners SET owner_user_id = ?, updated_at = ? WHERE id = ? AND owner_user_id =
+		(SELECT id FROM users WHERE email = 'demo-partner@sabai.example')`, owner, now, partnerID)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 1 {
+		if err := audit("dev.seed.partner_owner_set", partnerID, `{"owner":"partner@sabai.test","source":"cmd/seed -accounts"}`); err != nil {
+			return nil, err
+		}
+	}
+	out = append(out, "partner@sabai.test           owns the demo partner")
+	for _, m := range []struct{ email, role string }{{"partner-admin@sabai.test", "PARTNER_ADMIN"}, {"partner-finance@sabai.test", "PARTNER_FINANCE"}} {
+		uid, err := userID(m.email)
+		if err != nil {
+			return nil, err
+		}
+		var has int
+		if err := tx.QueryRow("SELECT COUNT(*) FROM partner_users WHERE partner_id = ? AND user_id = ? AND deleted_at IS NULL", partnerID, uid).Scan(&has); err != nil {
+			return nil, err
+		}
+		if has == 0 {
+			if _, err := tx.Exec("INSERT INTO partner_users (id, created_at, updated_at, partner_id, user_id, partner_role) VALUES (?, ?, ?, ?, ?, ?)",
+				uuid.NewString(), now, now, partnerID, uid, m.role); err != nil {
+				return nil, err
+			}
+			if err := audit("dev.seed.partner_member_added", partnerID, fmt.Sprintf(`{"member":%q,"partner_role":%q,"source":"cmd/seed -accounts"}`, m.email, m.role)); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, fmt.Sprintf("%-28s member of the demo partner (%s)", m.email, m.role))
+	}
+	return out, nil
 }

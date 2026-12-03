@@ -11,6 +11,7 @@ import '../models/admin_models.dart';
 import '../models/community_models.dart';
 import '../models/engagement_models.dart';
 import '../models/finance_models.dart';
+import '../models/partner_models.dart';
 import '../models/models.dart';
 import '../models/staff_models.dart';
 import '../models/support_models.dart';
@@ -542,6 +543,32 @@ class HttpRepository implements AppRepository {
     }
     await _request('/portal/settlements/${Uri.encodeComponent(id)}/$action', method: 'POST', auth: true);
   }
+
+  @override
+  Future<List<PartnerMembership>> partnerMemberships() async {
+    final data = await _request('/partner/me', auth: true);
+    if (data is! Map<String, dynamic> || data['partners'] is! List) {
+      throw const ApiError(code: 'BAD_RESPONSE', message: 'partner payload is invalid');
+    }
+    return [for (final e in data['partners'] as List) if (e is Map<String, dynamic>) PartnerMembership.fromJson(e)];
+  }
+
+  String _partnerPath(String partnerId, String what) => '/partner/${Uri.encodeComponent(partnerId)}/$what';
+
+  @override
+  Future<StaffPage<PartnerProduct>> partnerProducts(String partnerId, {int offset = 0, int limit = 20}) =>
+      _staffPage(_partnerPath(partnerId, 'products'), {'limit': '$limit', 'offset': '$offset'}, PartnerProduct.fromJson);
+
+  @override
+  Future<StaffPage<PartnerBooking>> partnerBookings(String partnerId, {String status = '', int offset = 0, int limit = 20}) {
+    final params = <String, String>{'limit': '$limit', 'offset': '$offset'};
+    if (status.isNotEmpty) params['status'] = status;
+    return _staffPage(_partnerPath(partnerId, 'bookings'), params, PartnerBooking.fromJson);
+  }
+
+  @override
+  Future<StaffPage<PartnerSettlement>> partnerSettlements(String partnerId, {int offset = 0, int limit = 20}) =>
+      _staffPage(_partnerPath(partnerId, 'settlements'), {'limit': '$limit', 'offset': '$offset'}, PartnerSettlement.fromJson);
 
   @override
   Future<String> retryRefund(String refundId) async {

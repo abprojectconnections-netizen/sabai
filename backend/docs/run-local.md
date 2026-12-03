@@ -33,12 +33,14 @@ go run ./cmd/seed -yes -accounts                          # add -reset-passwords
 | `customer@sabai.test` | CUSTOMER | browse, book, pay (sandbox), trips, community |
 | `staff@sabai.test` | STAFF | staff portal: bookings, tickets, disputes, partner review, moderation |
 | `booking-officer@sabai.test` | BOOKING_OFFICER | bookings and tickets |
-| `refund-officer@sabai.test` | REFUND_OFFICER | refunds up to 5,000 THB |
-| `finance-manager@sabai.test` | FINANCE_MANAGER | refunds up to 50,000 THB, settlements, reconciliation |
+| `refund-officer@sabai.test` | REFUND_OFFICER | การเงิน: refund queue, approve up to 5,000 THB |
+| `finance-manager@sabai.test` | FINANCE_MANAGER | การเงิน: refunds up to 50,000 THB, partner settlements |
 | `cfo@sabai.test` | CFO_CEO | refunds without limit, commission policy, financial role approval, audit |
 | `admin@sabai.test` / `system-admin@sabai.test` | ADMIN / SYSTEM_ADMIN | users, roles (request/approve), feature flags; no money permissions |
 | `auditor@sabai.test` | AUDITOR | read-only audit log and ops alerts |
-| `partner@sabai.test`, `partner-admin@sabai.test`, `partner-finance@sabai.test` | PARTNER* | partner permissions (partner screens are still to come) |
+| `partner@sabai.test` | PARTNER | owner of the demo partner: ร้านของฉัน (products, bookings, settlements) |
+| `partner-admin@sabai.test` | PARTNER_ADMIN | member of the demo partner: products and bookings |
+| `partner-finance@sabai.test` | PARTNER_FINANCE | member of the demo partner: settlements |
 
 The roles are granted directly (not through the two-person role request), so each grant is written to `audit_logs` as
 `dev.seed.role_granted`. The command refuses when APP_ENV is beta, staging or production. Accounts use the reserved
