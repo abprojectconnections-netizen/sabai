@@ -235,7 +235,7 @@ abstract class AppRepository {
   Future<StaffPage<QueueBooking>> staffBookings({String status = '', String query = '', int offset = 0, int limit = 20});
 
   /// support.manage.
-  Future<StaffPage<QueueDispute>> staffDisputes({String status = '', int offset = 0, int limit = 20});
+  Future<StaffPage<QueueDispute>> staffDisputes({String status = '', String reason = '', int offset = 0, int limit = 20});
 
   /// partner.review. Oldest first.
   Future<StaffPage<QueuePartner>> staffPartners({String status = '', int offset = 0, int limit = 20});

@@ -110,9 +110,11 @@ class StaffQueuesController extends ChangeNotifier {
     return _load(bookings, (o) => _repo.staffBookings(status: bookings.status, query: bookings.query, offset: o, limit: pageSize), more: more);
   }
 
-  Future<void> loadDisputes({String? status, bool more = false}) {
+  /// [reason] (kept in the queue's query field) narrows to one kind, e.g. QueueDispute.partnerDeclined.
+  Future<void> loadDisputes({String? status, String? reason, bool more = false}) {
     disputes.status = status ?? disputes.status;
-    return _load(disputes, (o) => _repo.staffDisputes(status: disputes.status, offset: o, limit: pageSize), more: more);
+    disputes.query = reason ?? disputes.query;
+    return _load(disputes, (o) => _repo.staffDisputes(status: disputes.status, reason: disputes.query, offset: o, limit: pageSize), more: more);
   }
 
   Future<void> loadPartners({String? status, bool more = false}) {

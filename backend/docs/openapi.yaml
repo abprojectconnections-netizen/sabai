@@ -236,13 +236,15 @@ paths:
   /portal/disputes:
     get:
       summary: "STAFF: dispute work queue (needs support.manage)"
+      description: reason=PARTNER_DECLINED lists bookings a partner said it cannot serve (opened from the partner portal).
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: status, in: query, schema: { type: string, pattern: '^[A-Za-z_]{1,30}$' } }
+        - { name: reason, in: query, schema: { type: string, pattern: '^[A-Za-z_]{1,30}$' } }
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:
-        '200': { description: "data: { items: [{id, booking_id, booking_code, reason, description, status, opened_by_email, assigned_staff_id, resolution, created_at, next_statuses}], total, limit, offset }" }
+        '200': { description: "data: { items: [{id, booking_id, booking_code, reason, description, status, opened_by_email, assigned_staff_id, resolution, created_at, next_statuses, booking_status, booking_total, currency, partner_name}], total, limit, offset }" }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /portal/partners:

@@ -56,7 +56,13 @@ class QueueDispute {
     required this.openedBy,
     required this.createdAt,
     this.nextStatuses = const [],
+    this.bookingStatus = '',
+    this.bookingTotal = '',
+    this.partnerName = '',
   });
+
+  /// A partner said it cannot serve the booking (opened from the partner portal).
+  static const partnerDeclined = 'PARTNER_DECLINED';
 
   final String id;
   final String bookingId;
@@ -67,6 +73,11 @@ class QueueDispute {
   final String openedBy;
   final String createdAt;
   final List<String> nextStatuses;
+  final String bookingStatus;
+  final String bookingTotal;
+  final String partnerName;
+
+  bool get isPartnerDeclined => reason == partnerDeclined;
 
   factory QueueDispute.fromJson(Map<String, dynamic> j) => QueueDispute(
         id: (j['id'] ?? '').toString(),
@@ -78,6 +89,9 @@ class QueueDispute {
         openedBy: (j['opened_by_email'] ?? '').toString(),
         createdAt: (j['created_at'] ?? '').toString(),
         nextStatuses: _strings(j['next_statuses']),
+        bookingStatus: (j['booking_status'] ?? '').toString(),
+        bookingTotal: (j['booking_total'] ?? '').toString(),
+        partnerName: (j['partner_name'] ?? '').toString(),
       );
 }
 

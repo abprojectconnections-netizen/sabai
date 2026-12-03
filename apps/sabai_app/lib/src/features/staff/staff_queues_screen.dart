@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/util/dates.dart';
+import '../../core/util/format.dart';
 import '../../data/models/staff_models.dart';
 import '../../data/models/support_models.dart';
 import '../../state/app_state.dart';
@@ -289,16 +290,47 @@ class _DisputesTabState extends State<_DisputesTab> {
       onFilter: (s) => c.loadDisputes(status: s),
       onRefresh: () => c.loadDisputes(),
       onMore: () => c.loadDisputes(more: true),
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FilterChip(
+            key: const Key('disputesPartnerDeclined'),
+            label: const Text('เฉพาะที่ร้านแจ้งให้บริการไม่ได้'),
+            selected: c.disputes.query == QueueDispute.partnerDeclined,
+            onSelected: (on) => c.loadDisputes(reason: on ? QueueDispute.partnerDeclined : ''),
+          ),
+        ),
+      ),
       itemBuilder: (context, d) => Card(
         key: Key('ds-${d.id}'),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text('${d.bookingCode.isEmpty ? 'ไม่ทราบรหัสการจอง' : d.bookingCode} · ${d.reason}', style: Theme.of(context).textTheme.titleMedium)),
+              Expanded(
+                child: Text('${d.bookingCode.isEmpty ? 'ไม่ทราบรหัสการจอง' : d.bookingCode} · ${d.isPartnerDeclined ? 'ร้านแจ้งให้บริการไม่ได้' : d.reason}',
+                    style: Theme.of(context).textTheme.titleMedium),
+              ),
               Chip(key: Key('ds-${d.id}-status'), label: Text(statusLabelTh(d.status))),
             ]),
+            if (d.partnerName.isNotEmpty || d.bookingTotal.isNotEmpty)
+              Text(
+                [
+                  if (d.partnerName.isNotEmpty) 'ร้าน ${d.partnerName}',
+                  if (d.bookingTotal.isNotEmpty) 'ยอด ${formatBaht(parseAmount(d.bookingTotal))}',
+                  if (d.bookingStatus.isNotEmpty) 'การจอง: ${statusLabelTh(d.bookingStatus)}',
+                ].join(' · '),
+                key: Key('ds-${d.id}-booking'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (d.description.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(d.description)),
+            if (d.isPartnerDeclined && d.bookingStatus == 'PAID')
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('ลูกค้าชำระแล้วและยังไม่ได้คืนเงิน: ติดต่อลูกค้าเพื่อเลื่อนวัน หรือดำเนินการคืนเงินตามขั้นตอน',
+                    key: Key('ds-${d.id}-hint'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
             Text('เปิดโดย ${d.openedBy} · ${formatDate(d.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
             if (d.nextStatuses.isNotEmpty) ...[
               const SizedBox(height: 12),
