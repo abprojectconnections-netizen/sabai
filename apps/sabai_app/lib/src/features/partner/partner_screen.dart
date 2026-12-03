@@ -221,9 +221,9 @@ class _BookingsTabState extends State<_BookingsTab> {
           if (b.actionable)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              // Wrap, not Row: on narrow phones (and with long Thai labels) the buttons go on two lines instead of overflowing
+              child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 4, children: [
                 TextButton(key: Key('pbooking-${b.id}-decline'), onPressed: () => _decline(b), child: const Text('ให้บริการไม่ได้')),
-                const SizedBox(width: 8),
                 FilledButton(key: Key('pbooking-${b.id}-confirm'), onPressed: () => _confirm(b), child: const Text('ยืนยันการจอง')),
               ]),
             ),
