@@ -115,3 +115,9 @@ Console → **ฟีเจอร์ที่ปิดเปิดได้** app
 - With a real provider (Stripe sandbox) the booking is still `PENDING_PAYMENT` after checkout. The checkout screen then shows the provider's QR (`qr_flutter`, rendered on the device), the server amount and a countdown to the intent's expiry, and asks the server every 4 s (`GET /bookings/{id}`). Only the server's status moves it on: PAID shows the success view; FAILED or CANCELLED/EXPIRED show a message and allow a new booking. A network error keeps waiting; the "check now" button asks at once.
 - Fixed: a booking that came back CANCELLED or EXPIRED was shown as "จองสำเร็จ" (`isPaid` was "not PENDING_PAYMENT"); it now requires PAID / CONFIRMED / COMPLETED.
 
+
+## Update: finance screens (phones and desktop)
+- Profile → **การเงิน** appears for `refund.review` / `refund.approve` / `settlement.*` holders (Refund Officer, Finance Manager, CFO). Auditors, admins and staff do not see it.
+- **คำขอคืนเงิน**: queue from `GET /portal/refunds` (default: awaiting approval), the person's approval limit, and only the actions the server computed for them (approve within the limit, reject, pay out again after a PSP failure; never their own refund). Approve/reject ask for confirmation and an audited reason.
+- **รอบจ่ายพาร์ตเนอร์**: batches from `GET /portal/settlements` with review → approve → payout; whoever created or reviewed a batch is never offered "approve".
+- Offline mock: `refund@…` (Refund Officer, limit ฿5,000) and `finance@…` (Finance Manager: refunds up to ฿50,000 and settlements). Against the real backend use the role accounts from `go run ./cmd/seed -yes -accounts` (backend/docs/run-local.md).

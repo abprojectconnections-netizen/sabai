@@ -161,6 +161,15 @@ class AccountInfo {
 
   bool get hasStaffQueues => canManageBookings || canManageDisputes || canReviewPartners;
 
+  /// refund.review / refund.approve: the refund queue (Refund Officer, Finance Manager, CFO).
+  bool get canViewRefundQueue => permissions.contains('refund.review') || permissions.contains('refund.approve');
+
+  /// settlement.review / settlement.approve: partner settlement batches (Finance Manager).
+  bool get canViewSettlements => permissions.contains('settlement.review') || permissions.contains('settlement.approve');
+
+  /// Whether the finance screen has anything to show this person.
+  bool get hasFinance => canViewRefundQueue || canViewSettlements;
+
   /// Whether the admin console has anything to show this person.
   bool get hasAdminConsole => canManageUsers || canReadAudit || canManageConfig || canViewOpsAlerts;
 

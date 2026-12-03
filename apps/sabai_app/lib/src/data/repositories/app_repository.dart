@@ -1,6 +1,7 @@
 import '../models/admin_models.dart';
 import '../models/community_models.dart';
 import '../models/engagement_models.dart';
+import '../models/finance_models.dart';
 import '../models/models.dart';
 import '../models/staff_models.dart';
 import '../models/support_models.dart';
@@ -135,6 +136,19 @@ abstract class AppRepository {
   /// POST /portal/refunds/{id}/execute: pays out an APPROVED refund again (refund.approve). Returns the new status
   /// (PROCESSING while the PSP settles it, or COMPLETED). The server records who did it and refuses one's own booking.
   Future<String> retryRefund(String refundId);
+
+  /// GET /portal/refunds (refund.review or refund.approve). Rows carry the actions this person may take.
+  Future<RefundPage> financeRefunds({String status = '', int offset = 0, int limit = 20});
+
+  /// POST /portal/refunds/{id}/approve|reject. Returns the new status (APPROVED/COMPLETED/PROCESSING, REJECTED, or
+  /// still UNDER_REVIEW when a second approver is required above the top limit).
+  Future<String> decideRefund({required String id, required bool approve, String reason = ''});
+
+  /// GET /portal/settlements (settlement.review or settlement.approve).
+  Future<StaffPage<FinanceSettlement>> financeSettlements({String status = '', int offset = 0, int limit = 20});
+
+  /// POST /portal/settlements/{id}/review|approve|payout.
+  Future<void> settlementAction({required String id, required String action});
 
   /// user.manage. [query] is a literal e-mail substring; [status] is '' (all), ACTIVE or SUSPENDED.
   Future<AdminUsersPage> adminUsers({String query = '', String status = '', int offset = 0, int limit = 20});

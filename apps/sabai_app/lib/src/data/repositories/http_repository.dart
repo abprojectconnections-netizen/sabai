@@ -10,6 +10,7 @@ import '../../core/util/format.dart';
 import '../models/admin_models.dart';
 import '../models/community_models.dart';
 import '../models/engagement_models.dart';
+import '../models/finance_models.dart';
 import '../models/models.dart';
 import '../models/staff_models.dart';
 import '../models/support_models.dart';
@@ -500,6 +501,46 @@ class HttpRepository implements AppRepository {
       throw const ApiError(code: 'BAD_RESPONSE', message: 'ops alerts payload is invalid');
     }
     return OpsAlerts.fromJson(r);
+  }
+
+  @override
+  Future<RefundPage> financeRefunds({String status = '', int offset = 0, int limit = 20}) async {
+    final params = <String, String>{'limit': '$limit', 'offset': '$offset'};
+    if (status.isNotEmpty) params['status'] = status;
+    final data = await _request('/portal/refunds?${Uri(queryParameters: params).query}', auth: true);
+    if (data is! Map<String, dynamic> || data['items'] is! List) {
+      throw const ApiError(code: 'BAD_RESPONSE', message: 'refund queue payload is invalid');
+    }
+    return RefundPage(
+      items: [for (final e in data['items'] as List) if (e is Map<String, dynamic>) FinanceRefund.fromJson(e)],
+      total: (data['total'] as num?)?.toInt() ?? 0,
+      approvalLimit: data['approval_limit']?.toString(),
+    );
+  }
+
+  @override
+  Future<String> decideRefund({required String id, required bool approve, String reason = ''}) async {
+    final r = await _request('/portal/refunds/${Uri.encodeComponent(id)}/${approve ? 'approve' : 'reject'}',
+        method: 'POST', auth: true, body: {'reason': reason});
+    if (r is! Map<String, dynamic> || r['status'] is! String) {
+      throw const ApiError(code: 'BAD_RESPONSE', message: 'refund decision payload is invalid');
+    }
+    return r['status'] as String;
+  }
+
+  @override
+  Future<StaffPage<FinanceSettlement>> financeSettlements({String status = '', int offset = 0, int limit = 20}) {
+    final params = <String, String>{'limit': '$limit', 'offset': '$offset'};
+    if (status.isNotEmpty) params['status'] = status;
+    return _staffPage('/portal/settlements', params, FinanceSettlement.fromJson);
+  }
+
+  @override
+  Future<void> settlementAction({required String id, required String action}) async {
+    if (!const {'review', 'approve', 'payout'}.contains(action)) {
+      throw const ApiError(code: 'VALIDATION_ERROR', message: 'unknown settlement action');
+    }
+    await _request('/portal/settlements/${Uri.encodeComponent(id)}/$action', method: 'POST', auth: true);
   }
 
   @override

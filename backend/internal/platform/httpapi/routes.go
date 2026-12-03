@@ -109,6 +109,7 @@ func RegisterRoutesWith(router *gin.Engine, db *sql.DB, jwtSecret string, cfg sa
 	portal.RegisterRoutes(portalRoutes, db)
 	community.RegisterStaffRoutes(portalRoutes, community.NewService(db))
 	financeapi.RegisterStaff(portalRoutes, financeapi.Deps{DB: db, Cfg: cfg, Provider: provider})
+	financeapi.RegisterLists(portalRoutes, db)
 	adminRoutes := secured.Group("/admin")
 	adminRoutes.Use(auth.RequirePermission("role.request", "role.approve", "role.approve.financial"))
 	admin.RegisterRoutes(adminRoutes, db)
