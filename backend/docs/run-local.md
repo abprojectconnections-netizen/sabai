@@ -21,6 +21,29 @@ go run ./cmd/seed -yes          # idempotent; refuses when APP_ENV=prod|producti
 It adds one approved demo partner and four bookable items (tour, hotel, attraction ticket, airport transfer) plus one sold-out item
 that must NOT appear in the catalogue, with availability for the next 90 days.
 
+### One sign-in per role (optional, local/test only)
+
+```bash
+export SEED_ACCOUNT_PASSWORD='choose-a-local-password'   # at least 12 characters; there is no default
+go run ./cmd/seed -yes -accounts                          # add -reset-passwords to set it again on existing accounts
+```
+
+| Account | Role | What it can do |
+|---|---|---|
+| `customer@sabai.test` | CUSTOMER | browse, book, pay (sandbox), trips, community |
+| `staff@sabai.test` | STAFF | staff portal: bookings, tickets, disputes, partner review, moderation |
+| `booking-officer@sabai.test` | BOOKING_OFFICER | bookings and tickets |
+| `refund-officer@sabai.test` | REFUND_OFFICER | refunds up to 5,000 THB |
+| `finance-manager@sabai.test` | FINANCE_MANAGER | refunds up to 50,000 THB, settlements, reconciliation |
+| `cfo@sabai.test` | CFO_CEO | refunds without limit, commission policy, financial role approval, audit |
+| `admin@sabai.test` / `system-admin@sabai.test` | ADMIN / SYSTEM_ADMIN | users, roles (request/approve), feature flags; no money permissions |
+| `auditor@sabai.test` | AUDITOR | read-only audit log and ops alerts |
+| `partner@sabai.test`, `partner-admin@sabai.test`, `partner-finance@sabai.test` | PARTNER* | partner permissions (partner screens are still to come) |
+
+The roles are granted directly (not through the two-person role request), so each grant is written to `audit_logs` as
+`dev.seed.role_granted`. The command refuses when APP_ENV is beta, staging or production. Accounts use the reserved
+`.test` domain, so no e-mail can ever be delivered to them.
+
 ## 3. API
 
 ```bash

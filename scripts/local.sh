@@ -33,6 +33,7 @@ case "${1:-}" in
     echo "MySQL on 127.0.0.1:$MYSQL_PORT, migrations applied. Next: scripts/local.sh seed"
     ;;
   seed) (cd backend && go run ./cmd/seed -yes) ;;
+  seed-accounts) (cd backend && go run ./cmd/seed -yes -accounts) ;;   # needs SEED_ACCOUNT_PASSWORD
   api)  (cd backend && go run ./cmd/api) ;;
   worker) (cd backend && go run ./cmd/worker) ;;
   smoke) API="http://localhost:${APP_PORT:-8088}/api/v1" bash backend/scripts/e2e-smoke.sh ;;

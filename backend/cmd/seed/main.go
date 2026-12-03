@@ -1,8 +1,13 @@
 // Command seed loads a small DEVELOPMENT catalogue (one approved demo partner, a few bookable items with availability for the next
 // 90 days) so the web app can be exercised end to end against a local backend. It is idempotent (re-running only extends the dates).
-// It refuses to run when APP_ENV is prod/production, and it never creates a login or any payment data.
+// It refuses to run when APP_ENV is prod/production, and by default it creates no login and no payment data.
 //
 //	MYSQL_DSN='travel:travel@tcp(127.0.0.1:3308)/travel_super_app?parseTime=true' go run ./cmd/seed -yes
+//
+// -accounts also creates one sign-in per role (customer@sabai.test, staff@sabai.test, ...) for trying every screen.
+// Only when APP_ENV is local/development/test, with the password taken from SEED_ACCOUNT_PASSWORD (no default):
+//
+//	SEED_ACCOUNT_PASSWORD='choose-a-local-password' go run ./cmd/seed -yes -accounts
 package main
 
 import (
@@ -96,12 +101,24 @@ func id(parts ...string) string {
 func main() {
 	yes := flag.Bool("yes", false, "confirm this is a development database")
 	days := flag.Int("days", 90, "days of availability to create")
+	accounts := flag.Bool("accounts", false, "also create one sign-in per role (local/test only; password from SEED_ACCOUNT_PASSWORD)")
+	reset := flag.Bool("reset-passwords", false, "with -accounts: set the role accounts' password to SEED_ACCOUNT_PASSWORD again")
 	flag.Parse()
 	if e := strings.ToLower(os.Getenv("APP_ENV")); e == "prod" || e == "production" {
 		log.Fatal("refusing to seed a production environment")
 	}
 	if !*yes {
 		log.Fatal("this writes demo data; re-run with -yes on a development database")
+	}
+	password := ""
+	if *accounts {
+		if err := accountsAllowed(os.Getenv("APP_ENV")); err != nil {
+			log.Fatal(err)
+		}
+		var err error
+		if password, err = seedPassword(); err != nil {
+			log.Fatal(err)
+		}
 	}
 	dsn := os.Getenv("MYSQL_DSN")
 	if dsn == "" {
@@ -114,6 +131,24 @@ func main() {
 	defer db.Close()
 	if err := seed(db, *days); err != nil {
 		log.Fatalf("seed: %v", err)
+	}
+	if *accounts {
+		tx, err := db.Begin()
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer tx.Rollback()
+		report, err := seedAccounts(tx, time.Now().UTC(), password, *reset)
+		if err != nil {
+			log.Fatalf("seed accounts: %v", err)
+		}
+		if err := tx.Commit(); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("role accounts (password: the SEED_ACCOUNT_PASSWORD you set):")
+		for _, line := range report {
+			fmt.Println("  " + line)
+		}
 	}
 }
 
