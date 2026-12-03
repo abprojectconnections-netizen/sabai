@@ -124,5 +124,6 @@ Console → **ฟีเจอร์ที่ปิดเปิดได้** app
 
 ## Update: partner portal (phones and desktop)
 - Profile → **ร้านของฉัน** for people who work for a partner (`partner.manage.own` / `settlement.read.own`). The server (`GET /partner/me`) says which partners and what of each: owner = products, bookings and settlements; partner admin = products and bookings; partner finance = settlements. Several partners: a picker at the top.
-- Read-only in this version: products (price from, next 30 days sold/remaining), paid-or-later bookings (customer first name only), settlement batches with the net amount and payout date.
-- Offline mock: `partner@…` (owner), `partner-admin@…`, `partner-finance@…`. Real backend: `partner@sabai.test`, `partner-admin@sabai.test`, `partner-finance@sabai.test` from `go run ./cmd/seed -yes -accounts`.
+- Products (price from, next 30 days sold/remaining), paid-or-later bookings (customer first name only), settlement batches with the net amount and payout date.
+- Owner and partner admin: tap a product → capacity and price per day; change one future day (never below what is sold; a new price applies to new bookings only). Audited by the server (`partner.availability.updated`).
+- Offline mock: `partner@…` (owner), `partner-admin@…`, `partner-finance@…`. Real backend: `partner@sabai.test`, `partner-admin@sabai.test`, `partner-finance@sabai.test` from `scripts/local.sh seed-accounts` (prints the password).

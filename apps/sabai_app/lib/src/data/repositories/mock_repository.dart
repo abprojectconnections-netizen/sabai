@@ -856,6 +856,50 @@ class MockRepository implements AppRepository {
     ], offset, limit);
   }
 
+  // availability per product: 14 days from today, same rules as the server (future days only, never below sold)
+  final Map<String, List<PartnerAvailabilityDay>> _mockAvailability = {};
+
+  List<PartnerAvailabilityDay> _availabilityOf(String productId) => _mockAvailability.putIfAbsent(productId, () {
+        final today = DateTime.now().toUtc();
+        String d(int i) => today.add(Duration(days: i)).toIso8601String().substring(0, 10);
+        final price = productId == 'mock-sp-2' ? '650.00' : '1490.00';
+        return [
+          for (var i = 0; i < 14; i++)
+            PartnerAvailabilityDay(id: '$productId-d$i', sku: productId == 'mock-sp-2' ? 'CAR' : 'DAY-TOUR', serviceDate: d(i),
+                quantityTotal: 20, quantitySold: i % 3 == 0 ? 5 : 1, basePrice: price),
+        ];
+      });
+
+  @override
+  Future<List<PartnerAvailabilityDay>> partnerAvailability(String partnerId, String productId, {String? from, int days = 30}) async {
+    _partnerScope(partnerId, (m) => m.canManage);
+    if (productId != 'mock-sp-1' && productId != 'mock-sp-2') throw const ApiError(code: 'NOT_FOUND', message: 'product not found', status: 404);
+    if (days < 1 || days > 90) throw const ApiError(code: 'VALIDATION_ERROR', message: 'days must be 1-90', status: 400);
+    return _availabilityOf(productId).take(days).toList();
+  }
+
+  @override
+  Future<PartnerAvailabilityDay> updatePartnerAvailability(String partnerId, String availabilityId, {int? quantityTotal, String? basePrice}) async {
+    _partnerScope(partnerId, (m) => m.canManage);
+    if (quantityTotal == null && basePrice == null) throw const ApiError(code: 'VALIDATION_ERROR', message: 'send quantity_total and/or base_price', status: 400);
+    if (quantityTotal != null && (quantityTotal < 0 || quantityTotal > 100000)) {
+      throw const ApiError(code: 'VALIDATION_ERROR', message: 'quantity_total must be 0-100000', status: 400);
+    }
+    if (basePrice != null && !partnerPriceRe.hasMatch(basePrice)) throw const ApiError(code: 'VALIDATION_ERROR', message: 'base_price is invalid', status: 400);
+    for (final list in [_availabilityOf('mock-sp-1'), _availabilityOf('mock-sp-2')]) {
+      final i = list.indexWhere((a) => a.id == availabilityId);
+      if (i < 0) continue;
+      final a = list[i];
+      if (!a.editable) throw const ApiError(code: 'CONFLICT', message: 'past days cannot be changed', status: 409);
+      if ((quantityTotal ?? a.quantityTotal) < a.quantitySold) {
+        throw const ApiError(code: 'CONFLICT', message: 'quantity_total cannot be lower than the quantity already sold', status: 409);
+      }
+      final p = basePrice == null ? null : double.parse(basePrice).toStringAsFixed(2);
+      return list[i] = a.copyWith(quantityTotal: quantityTotal, basePrice: p);
+    }
+    throw const ApiError(code: 'NOT_FOUND', message: 'availability not found', status: 404);
+  }
+
   // ---- finance queues (same rules as the server: limits by role, never one's own refund, separation of duties) ----
 
   final List<Map<String, Object?>> _mockRefunds = [

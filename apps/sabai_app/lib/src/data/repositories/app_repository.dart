@@ -160,6 +160,13 @@ abstract class AppRepository {
   /// GET /partner/{pid}/settlements (owner, partner finance).
   Future<StaffPage<PartnerSettlement>> partnerSettlements(String partnerId, {int offset = 0, int limit = 20});
 
+  /// GET /partner/{pid}/products/{prod}/availability (owner, partner admin): capacity and price per day from [from]
+  /// (default today) for [days] days (1-90).
+  Future<List<PartnerAvailabilityDay>> partnerAvailability(String partnerId, String productId, {String? from, int days = 30});
+
+  /// PATCH /partner/{pid}/availability/{aid}: change capacity and/or price of one future day; audited by the server.
+  Future<PartnerAvailabilityDay> updatePartnerAvailability(String partnerId, String availabilityId, {int? quantityTotal, String? basePrice});
+
   /// POST /portal/settlements/{id}/review|approve|payout.
   Future<void> settlementAction({required String id, required String action});
 

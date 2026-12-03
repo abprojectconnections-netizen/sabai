@@ -571,6 +571,24 @@ class HttpRepository implements AppRepository {
       _staffPage(_partnerPath(partnerId, 'settlements'), {'limit': '$limit', 'offset': '$offset'}, PartnerSettlement.fromJson);
 
   @override
+  Future<List<PartnerAvailabilityDay>> partnerAvailability(String partnerId, String productId, {String? from, int days = 30}) async {
+    final q = Uri(queryParameters: {if (from != null) 'from': from, 'days': '$days'}).query;
+    final data = await _request('${_partnerPath(partnerId, 'products/${Uri.encodeComponent(productId)}/availability')}?$q', auth: true);
+    if (data is! Map<String, dynamic> || data['items'] is! List) {
+      throw const ApiError(code: 'BAD_RESPONSE', message: 'availability payload is invalid');
+    }
+    return [for (final e in data['items'] as List) if (e is Map<String, dynamic>) PartnerAvailabilityDay.fromJson(e)];
+  }
+
+  @override
+  Future<PartnerAvailabilityDay> updatePartnerAvailability(String partnerId, String availabilityId, {int? quantityTotal, String? basePrice}) async {
+    final data = await _request(_partnerPath(partnerId, 'availability/${Uri.encodeComponent(availabilityId)}'),
+        method: 'PATCH', auth: true, body: {if (quantityTotal != null) 'quantity_total': quantityTotal, if (basePrice != null) 'base_price': basePrice});
+    if (data is! Map<String, dynamic>) throw const ApiError(code: 'BAD_RESPONSE', message: 'availability payload is invalid');
+    return PartnerAvailabilityDay.fromJson(data);
+  }
+
+  @override
   Future<String> retryRefund(String refundId) async {
     final r = await _request('/portal/refunds/${Uri.encodeComponent(refundId)}/execute', method: 'POST', auth: true);
     if (r is! Map<String, dynamic> || r['status'] is! String) {
