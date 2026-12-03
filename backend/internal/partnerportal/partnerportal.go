@@ -6,6 +6,7 @@
 //
 //	products, bookings : partner.manage.own  and member role OWNER or PARTNER_ADMIN
 //	settlements        : settlement.read.own and member role OWNER or PARTNER_FINANCE
+//	availability (read and edit capacity/price per day, see availability.go): as products
 //
 // Customer data is minimised: a partner sees the customer's first name and what was booked, never e-mail, phone or
 // payment details.
@@ -99,6 +100,8 @@ func RegisterRoutes(secured *gin.RouterGroup, db *sql.DB) {
 	g.GET("/:pid/products", auth.RequirePermission("partner.manage.own"), products(db))
 	g.GET("/:pid/bookings", auth.RequirePermission("partner.manage.own"), bookings(db))
 	g.GET("/:pid/settlements", auth.RequirePermission("settlement.read.own"), settlements(db))
+	g.GET("/:pid/products/:prod/availability", auth.RequirePermission("partner.manage.own"), availability(db))
+	g.PATCH("/:pid/availability/:aid", auth.RequirePermission("partner.manage.own"), updateAvailability(db))
 }
 
 type product struct {

@@ -146,3 +146,54 @@ class PartnerSettlement {
         paidAt: _opt(j['paid_at']),
       );
 }
+
+/// One day of capacity and price for a partner's product (GET /partner/{pid}/products/{prod}/availability).
+/// [editable] is false for past days; the server refuses changes to them and capacity below [quantitySold].
+class PartnerAvailabilityDay {
+  const PartnerAvailabilityDay({
+    required this.id,
+    required this.sku,
+    required this.serviceDate,
+    required this.quantityTotal,
+    required this.quantitySold,
+    required this.basePrice,
+    this.currency = 'THB',
+    this.editable = true,
+  });
+
+  final String id;
+  final String sku;
+  final String serviceDate;
+  final int quantityTotal;
+  final int quantitySold;
+  final String basePrice;
+  final String currency;
+  final bool editable;
+
+  int get remaining => quantityTotal - quantitySold;
+
+  PartnerAvailabilityDay copyWith({int? quantityTotal, String? basePrice}) => PartnerAvailabilityDay(
+        id: id,
+        sku: sku,
+        serviceDate: serviceDate,
+        quantityTotal: quantityTotal ?? this.quantityTotal,
+        quantitySold: quantitySold,
+        basePrice: basePrice ?? this.basePrice,
+        currency: currency,
+        editable: editable,
+      );
+
+  factory PartnerAvailabilityDay.fromJson(Map<String, dynamic> j) => PartnerAvailabilityDay(
+        id: _s(j['id']),
+        sku: _s(j['sku']),
+        serviceDate: _s(j['service_date']),
+        quantityTotal: _i(j['quantity_total']),
+        quantitySold: _i(j['quantity_sold']),
+        basePrice: _s(j['base_price'], '0'),
+        currency: _s(j['currency'], 'THB'),
+        editable: j['editable'] != false,
+      );
+}
+
+/// The same rule the server applies to base_price: a non-negative amount with at most 2 decimals.
+final partnerPriceRe = RegExp(r'^[0-9]{1,8}(\.[0-9]{1,2})?$');

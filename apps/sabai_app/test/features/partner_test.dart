@@ -121,4 +121,70 @@ void main() {
     expect(() => repo.partnerSettlements('p1'), throwsA(isA<ApiError>()));
     expect(seen.take(2), ['GET /partner/me?', 'GET /partner/p1/bookings?limit=20&offset=0&status=PAID']);
   });
+
+  testWidgets('owner changes capacity and price of a day; below sold is refused', (tester) async {
+    await _openPartner(tester, 'partner@example.com');
+    await tester.tap(find.byKey(const Key('pproduct-mock-sp-1')));
+    await tester.pumpAndSettle();
+    const day = Key('avail-mock-sp-1-d0');
+    expect(find.byKey(day), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('avail-mock-sp-1-d0-qty'))).data, 'เปิดขาย 20 · ขายแล้ว 5 · เหลือ 15');
+    await tester.tap(find.byKey(day));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('availQtyField')), '4');
+    await tester.tap(find.byKey(const Key('availSave')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('availError')), findsOneWidget, reason: 'below the 5 already sold');
+    await tester.enterText(find.byKey(const Key('availQtyField')), '30');
+    await tester.enterText(find.byKey(const Key('availPriceField')), '1390');
+    await tester.tap(find.byKey(const Key('availSave')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('availSave')), findsNothing, reason: 'dialog closed');
+    expect(tester.widget<Text>(find.byKey(const Key('avail-mock-sp-1-d0-qty'))).data, 'เปิดขาย 30 · ขายแล้ว 5 · เหลือ 25');
+    expect(tester.widget<Text>(find.byKey(const Key('avail-mock-sp-1-d0-price'))).data, '฿1,390');
+  });
+
+  test('mock availability follows the server rules', () async {
+    final admin = MockRepository();
+    await admin.login(email: 'partner-admin@example.com', password: 'password123');
+    final days = await admin.partnerAvailability('mock-partner-1', 'mock-sp-2', days: 3);
+    expect(days.length, 3);
+    final d0 = days.first;
+    expect(() => admin.updatePartnerAvailability('mock-partner-1', d0.id, quantityTotal: d0.quantitySold - 1),
+        throwsA(isA<ApiError>().having((e) => e.status, 'status', 409)));
+    expect(() => admin.updatePartnerAvailability('mock-partner-1', d0.id, basePrice: '1.234'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 400)));
+    expect((await admin.updatePartnerAvailability('mock-partner-1', d0.id, basePrice: '700')).basePrice, '700.00');
+    final finance = MockRepository();
+    await finance.login(email: 'partner-finance@example.com', password: 'password123');
+    expect(() => finance.partnerAvailability('mock-partner-1', 'mock-sp-1'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 404)));
+  });
+
+  test('HTTP: availability list and update', () async {
+    final seen = <String>[];
+    final repo = HttpRepository(
+      baseUrl: 'https://api.example.test',
+      mode: ApiMode.beta,
+      client: MockClient((req) async {
+        if (req.url.path == '/auth/login') {
+          return _json(200, {'data': {'access_token': 'tok', 'token_type': 'Bearer', 'user': {'id': 'u', 'email': 'a@b.c', 'display_name': 'A'}}});
+        }
+        seen.add('${req.method} ${req.url.path}?${req.url.query} ${req.body}');
+        const row = {'id': 'a1', 'inventory_item_id': 'i1', 'sku': 'DAY', 'service_date': '2030-02-01', 'quantity_total': 12, 'quantity_sold': 3,
+          'base_price': '1450.00', 'currency': 'THB', 'editable': true};
+        return switch (req.method) {
+          'GET' => _json(200, {'data': {'items': [row], 'from': '2030-02-01', 'days': 30}}),
+          'PATCH' => _json(200, {'data': row}),
+          _ => _json(404, {'error': {'code': 'NOT_FOUND', 'message': 'x'}}),
+        };
+      }),
+    );
+    await repo.login(email: 'a@b.c', password: 'password1');
+    final d = (await repo.partnerAvailability('p1', 'sp1')).single;
+    expect([d.quantityTotal, d.quantitySold, d.remaining, d.basePrice, d.editable], [12, 3, 9, '1450.00', true]);
+    await repo.updatePartnerAvailability('p1', 'a1', quantityTotal: 12, basePrice: '1450.00');
+    expect(seen, [
+      'GET /partner/p1/products/sp1/availability?days=30 ',
+      'PATCH /partner/p1/availability/a1? {"quantity_total":12,"base_price":"1450.00"}',
+    ]);
+  });
 }
