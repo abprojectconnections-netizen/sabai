@@ -3,6 +3,8 @@
 #
 #   scripts/local.sh up        start MySQL (Docker) and apply migrations
 #   scripts/local.sh seed      load the demo catalogue (idempotent)
+#   scripts/local.sh seed-accounts  one sign-in per role (*@sabai.test); generates and prints the password if none set
+#   scripts/local.sh seed-password  print the role-account password saved in config/env/local.env
 #   scripts/local.sh api       run the API in the foreground using config/env/local.env (or the .example)
 #   scripts/local.sh worker    run the scheduled jobs (hold expiry, every minute) in the foreground
 #   scripts/local.sh smoke     end-to-end smoke test against the running API
@@ -33,7 +35,24 @@ case "${1:-}" in
     echo "MySQL on 127.0.0.1:$MYSQL_PORT, migrations applied. Next: scripts/local.sh seed"
     ;;
   seed) (cd backend && go run ./cmd/seed -yes) ;;
-  seed-accounts) (cd backend && go run ./cmd/seed -yes -accounts) ;;   # needs SEED_ACCOUNT_PASSWORD
+  seed-accounts)
+    # Password for the *@sabai.test role accounts: from the environment, else from config/env/local.env, else a
+    # new random one is generated and saved there (git-ignored). A new password is applied to existing accounts too.
+    reset=()
+    if [[ -z "${SEED_ACCOUNT_PASSWORD:-}" ]]; then
+      local_env=config/env/local.env
+      [[ -f "$local_env" ]] || { umask 077; cp config/env/local.env.example "$local_env"; }
+      SEED_ACCOUNT_PASSWORD="$(LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9' </dev/urandom | head -c 20 || true)"
+      printf '\n# Password for the *@sabai.test role accounts (scripts/local.sh seed-accounts). Local only.\nSEED_ACCOUNT_PASSWORD=%s\n' \
+        "$SEED_ACCOUNT_PASSWORD" >> "$local_env"
+      export SEED_ACCOUNT_PASSWORD
+      reset=(-reset-passwords)
+      echo "Generated a new role-account password and saved it in $local_env"
+    fi
+    (cd backend && go run ./cmd/seed -yes -accounts ${reset[@]+"${reset[@]}"})
+    echo "Role accounts (*@sabai.test) password: $SEED_ACCOUNT_PASSWORD"
+    ;;
+  seed-password) echo "${SEED_ACCOUNT_PASSWORD:?not set yet: run scripts/local.sh seed-accounts}" ;;
   api)  (cd backend && go run ./cmd/api) ;;
   worker) (cd backend && go run ./cmd/worker) ;;
   smoke) API="http://localhost:${APP_PORT:-8088}/api/v1" bash backend/scripts/e2e-smoke.sh ;;
@@ -47,5 +66,5 @@ case "${1:-}" in
     MYSQL_USER=root MYSQL_PASSWORD=root MYSQL_DATABASE="$target" CONFIRM_DESTRUCTIVE=yes bash database/restore.sh "$f"
     ;;
   down) docker compose down ;;
-  *) sed -n '2,15p' "$0"; exit 2 ;;
+  *) sed -n '2,17p' "$0"; exit 2 ;;
 esac

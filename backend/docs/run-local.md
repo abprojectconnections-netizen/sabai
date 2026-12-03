@@ -23,6 +23,10 @@ that must NOT appear in the catalogue, with availability for the next 90 days.
 
 ### One sign-in per role (optional, local/test only)
 
+Easiest, from the repo root: `scripts/local.sh seed-accounts`. If no password is set it generates a random one,
+saves it as `SEED_ACCOUNT_PASSWORD` in `config/env/local.env` (git-ignored), applies it to the accounts and prints it.
+`scripts/local.sh seed-password` prints it again. Or by hand:
+
 ```bash
 export SEED_ACCOUNT_PASSWORD='choose-a-local-password'   # at least 12 characters; there is no default
 go run ./cmd/seed -yes -accounts                          # add -reset-passwords to set it again on existing accounts
