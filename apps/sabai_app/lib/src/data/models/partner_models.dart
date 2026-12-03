@@ -80,6 +80,7 @@ class PartnerBooking {
     required this.customerFirstName,
     required this.createdAt,
     this.serviceDate,
+    this.declined = false,
   });
 
   final String id;
@@ -92,6 +93,25 @@ class PartnerBooking {
   final String customerFirstName;
   final String createdAt;
 
+  /// The partner said it cannot serve this booking; the Sabai team is handling it (no money moved by the partner).
+  final bool declined;
+
+  /// What the partner can still do: confirm or decline a paid booking that has not been declined.
+  bool get actionable => status == 'PAID' && !declined;
+
+  PartnerBooking copyWith({String? status, bool? declined}) => PartnerBooking(
+        id: id,
+        code: code,
+        status: status ?? this.status,
+        title: title,
+        serviceDate: serviceDate,
+        quantity: quantity,
+        totalAmount: totalAmount,
+        customerFirstName: customerFirstName,
+        createdAt: createdAt,
+        declined: declined ?? this.declined,
+      );
+
   factory PartnerBooking.fromJson(Map<String, dynamic> j) => PartnerBooking(
         id: _s(j['id']),
         code: _s(j['booking_code']),
@@ -102,6 +122,7 @@ class PartnerBooking {
         totalAmount: _s(j['total_amount'], '0'),
         customerFirstName: _s(j['customer_first_name']),
         createdAt: _s(j['created_at']),
+        declined: j['declined'] == true,
       );
 }
 

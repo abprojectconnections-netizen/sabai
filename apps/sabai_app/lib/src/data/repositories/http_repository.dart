@@ -596,6 +596,16 @@ class HttpRepository implements AppRepository {
   }
 
   @override
+  Future<void> confirmPartnerBooking(String partnerId, String bookingId) async {
+    await _request(_partnerPath(partnerId, 'bookings/${Uri.encodeComponent(bookingId)}/confirm'), method: 'POST', auth: true);
+  }
+
+  @override
+  Future<void> declinePartnerBooking(String partnerId, String bookingId, String reason) async {
+    await _request(_partnerPath(partnerId, 'bookings/${Uri.encodeComponent(bookingId)}/decline'), method: 'POST', auth: true, body: {'reason': reason});
+  }
+
+  @override
   Future<PartnerInventoryItem> setPartnerItemStatus(String partnerId, String itemId, String status) async {
     final data = await _request(_partnerPath(partnerId, 'inventory-items/${Uri.encodeComponent(itemId)}'),
         method: 'PATCH', auth: true, body: {'status': status});

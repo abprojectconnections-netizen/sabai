@@ -183,6 +183,26 @@ extension PartnerAvailabilityActions on PartnerController {
     }
   }
 
+  /// Confirms (decline == null) or declines a paid booking. Returns null on success, otherwise a Thai message.
+  Future<String?> actOnBooking(PartnerBooking b, {String? decline}) async {
+    final pid = selectedId;
+    if (pid == null) return 'ไม่พบร้านที่เลือก';
+    try {
+      if (decline == null) {
+        await _repo.confirmPartnerBooking(pid, b.id);
+      } else {
+        await _repo.declinePartnerBooking(pid, b.id, decline);
+      }
+      final next = decline == null ? b.copyWith(status: 'CONFIRMED') : b.copyWith(declined: true);
+      bookings.items = [for (final x in bookings.items) x.id == b.id ? next : x];
+      _notify();
+      return null;
+    } catch (e) {
+      if (e is ApiError && e.code == 'CONFLICT') return 'การจองนี้เปลี่ยนสถานะไปแล้ว ดึงรายการใหม่เพื่อดูสถานะล่าสุด';
+      return describeApiErrorTh(e);
+    }
+  }
+
   /// Pauses or resumes an item. Returns null on success, otherwise a Thai message.
   Future<String?> setItemStatus(PartnerInventoryItem item, bool active) async {
     final pid = selectedId;

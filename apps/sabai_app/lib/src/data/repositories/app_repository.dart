@@ -169,6 +169,12 @@ abstract class AppRepository {
   Future<(int, int)> openPartnerDays(String partnerId, String productId,
       {required String inventoryItemId, required String from, required String to, required int quantityTotal, required String basePrice});
 
+  /// POST /partner/{pid}/bookings/{bid}/confirm: PAID -> CONFIRMED (owner, partner admin).
+  Future<void> confirmPartnerBooking(String partnerId, String bookingId);
+
+  /// POST /partner/{pid}/bookings/{bid}/decline: cannot serve it; opens a case for the Sabai team (no money moves).
+  Future<void> declinePartnerBooking(String partnerId, String bookingId, String reason);
+
   /// PATCH /partner/{pid}/inventory-items/{iid}: pause (PAUSED) or resume (ACTIVE) selling an item.
   Future<PartnerInventoryItem> setPartnerItemStatus(String partnerId, String itemId, String status);
 
