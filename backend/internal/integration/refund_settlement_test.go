@@ -456,3 +456,37 @@ func TestCommissionPolicyPrecedenceIsPartnerThenCategoryThenDefault(t *testing.T
 		t.Fatal("audit must record the policies used")
 	}
 }
+
+// Client-supplied values that land in bounded columns are checked first: a bad value is a 400, never a failed insert (500).
+func TestRefundInputsAreBounded(t *testing.T) {
+	i := newInventory(t, 5, "1000.00")
+	u := newUser(t)
+	bid, _ := paid(t, i, u, 1, "")
+	body := map[string]any{"booking_id": bid, "method": "ORIGINAL_METHOD"}
+	if r := idem(t, "POST", "/api/v1/refunds", u.Token, "", body); r.Status != 400 {
+		t.Errorf("no Idempotency-Key = %d, want 400", r.Status)
+	}
+	if r := idem(t, "POST", "/api/v1/refunds", u.Token, strings.Repeat("k", 101), body); r.Status != 400 {
+		t.Errorf("101-char Idempotency-Key = %d, want 400", r.Status)
+	}
+	for _, code := range []string{strings.Repeat("A", 41), "customer cancellation", "x;DROP"} {
+		if r := idem(t, "POST", "/api/v1/refunds", u.Token, "rb-"+uuid.NewString(), map[string]any{"booking_id": bid, "method": "ORIGINAL_METHOD", "reason_code": code}); r.Status != 400 {
+			t.Errorf("reason_code %q = %d, want 400", code, r.Status)
+		}
+	}
+	if n := col(t, "SELECT COUNT(*) FROM refund_requests WHERE booking_id = ?", bid); n != "0" {
+		t.Fatalf("refused requests created %s refund rows", n)
+	}
+	// lower case is accepted and stored upper case
+	r := idem(t, "POST", "/api/v1/refunds", u.Token, "rb-"+uuid.NewString(), map[string]any{"booking_id": bid, "method": "ORIGINAL_METHOD", "reason_code": "customer_cancellation"})
+	if r.Status != 201 {
+		t.Fatalf("valid refund = %d %v", r.Status, r.Body)
+	}
+	if code := col(t, "SELECT reason_code FROM refund_requests WHERE id = ?", r.data()["id"]); code != "CUSTOMER_CANCELLATION" {
+		t.Errorf("stored reason_code = %s", code)
+	}
+	officer := newUser(t, "REFUND_OFFICER")
+	if x := call(t, "POST", "/api/v1/portal/refunds/"+r.data()["id"].(string)+"/approve", officer.Token, map[string]string{"reason": strings.Repeat("ก", 501)}); x.Status != 400 {
+		t.Errorf("501-char decision reason = %d, want 400", x.Status)
+	}
+}

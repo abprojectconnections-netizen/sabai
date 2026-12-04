@@ -32,6 +32,7 @@ var (
 	ErrWrongState      = errors.New("refund is not in a state that allows this")
 	ErrConsentRequired = errors.New("wallet refund requires the customer's recorded consent")
 	ErrConsentWording  = errors.New("consent wording is not legally approved or does not match")
+	ErrIdempotencyKey  = errors.New("Idempotency-Key header is required (max 100 characters)")
 )
 
 // AutoLimit is the refund size up to which a clear, low-risk customer cancellation is approved automatically (proposal, from approval_limits AUTO tier).
@@ -91,8 +92,8 @@ func (s *Service) Create(ctx context.Context, userID, bookingID, reason, method,
 	if method != "ORIGINAL_METHOD" && method != "SABAI_WALLET" {
 		return Request{}, ErrBadMethod
 	}
-	if idemKey == "" {
-		return Request{}, errors.New("Idempotency-Key header is required")
+	if idemKey == "" || len(idemKey) > 100 { // refund_requests.idempotency_key is VARCHAR(100)
+		return Request{}, ErrIdempotencyKey
 	}
 	tx, err := s.db.BeginTx(ctx, txopt.Financial)
 	if err != nil {
