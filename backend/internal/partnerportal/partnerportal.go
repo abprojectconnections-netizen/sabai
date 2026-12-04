@@ -38,7 +38,13 @@ type Membership struct {
 	MemberRole string `json:"member_role"`
 	CanManage  bool   `json:"can_manage"`  // products and bookings
 	CanFinance bool   `json:"can_finance"` // settlements
+	// Paid bookings waiting for this partner to confirm or decline (only for people who can act on them; 0 otherwise).
+	BookingsToConfirm int `json:"bookings_to_confirm"`
 }
+
+// toConfirm: paid and not handed to the Sabai team as "cannot serve". The same condition backs ?to_confirm=true.
+const toConfirm = `b.status = 'PAID' AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.booking_id = b.id AND d.reason = '` + declineReason + `'
+	AND d.status IN ('OPEN','IN_REVIEW') AND d.deleted_at IS NULL)`
 
 func memberships(c *gin.Context, db *sql.DB, p auth.Principal) ([]Membership, error) {
 	rows, err := db.QueryContext(c.Request.Context(), `
@@ -94,6 +100,16 @@ func RegisterRoutes(secured *gin.RouterGroup, db *sql.DB) {
 		if err != nil {
 			apiresponse.Internal(c)
 			return
+		}
+		for i := range m {
+			if !m[i].CanManage {
+				continue
+			}
+			if err := db.QueryRowContext(c.Request.Context(), "SELECT COUNT(*) FROM bookings b WHERE b.partner_id = ? AND b.deleted_at IS NULL AND "+toConfirm,
+				m[i].PartnerID).Scan(&m[i].BookingsToConfirm); err != nil {
+				apiresponse.Internal(c)
+				return
+			}
 		}
 		apiresponse.OK(c, gin.H{"partners": m})
 	})
@@ -198,6 +214,15 @@ func bookings(db *sql.DB) gin.HandlerFunc {
 				return
 			}
 			where, args = append(where, "b.status = ?"), append(args, st)
+		}
+		if tc := c.Query("to_confirm"); tc != "" {
+			if tc != "true" && tc != "false" {
+				apiresponse.BadRequest(c, "to_confirm must be true or false")
+				return
+			}
+			if tc == "true" {
+				where = append(where, toConfirm)
+			}
 		}
 		cond := strings.Join(where, " AND ")
 		var total int

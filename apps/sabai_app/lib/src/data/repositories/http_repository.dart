@@ -560,9 +560,10 @@ class HttpRepository implements AppRepository {
       _staffPage(_partnerPath(partnerId, 'products'), {'limit': '$limit', 'offset': '$offset'}, PartnerProduct.fromJson);
 
   @override
-  Future<StaffPage<PartnerBooking>> partnerBookings(String partnerId, {String status = '', int offset = 0, int limit = 20}) {
+  Future<StaffPage<PartnerBooking>> partnerBookings(String partnerId, {String status = '', bool toConfirm = false, int offset = 0, int limit = 20}) {
     final params = <String, String>{'limit': '$limit', 'offset': '$offset'};
     if (status.isNotEmpty) params['status'] = status;
+    if (toConfirm) params['to_confirm'] = 'true';
     return _staffPage(_partnerPath(partnerId, 'bookings'), params, PartnerBooking.fromJson);
   }
 

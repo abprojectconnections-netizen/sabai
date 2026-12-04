@@ -829,7 +829,8 @@ class MockRepository implements AppRepository {
     _requireSignIn();
     if (!_account().isPartnerUser) throw const ApiError(code: 'FORBIDDEN', message: 'forbidden', status: 403);
     final m = _mockMembership();
-    return m == null ? const [] : [m];
+    if (m == null) return const [];
+    return [m.canManage ? m.withToConfirm(_mockPartnerBookings.where((b) => b.actionable).length) : m];
   }
 
   @override
@@ -842,9 +843,9 @@ class MockRepository implements AppRepository {
   }
 
   @override
-  Future<StaffPage<PartnerBooking>> partnerBookings(String partnerId, {String status = '', int offset = 0, int limit = 20}) async {
+  Future<StaffPage<PartnerBooking>> partnerBookings(String partnerId, {String status = '', bool toConfirm = false, int offset = 0, int limit = 20}) async {
     _partnerScope(partnerId, (m) => m.canManage);
-    return _page([for (final b in _mockPartnerBookings) if (status.isEmpty || b.status == status) b], offset, limit);
+    return _page([for (final b in _mockPartnerBookings) if ((status.isEmpty || b.status == status) && (!toConfirm || b.actionable)) b], offset, limit);
   }
 
   final List<PartnerBooking> _mockPartnerBookings = [

@@ -127,5 +127,6 @@ Console → **ฟีเจอร์ที่ปิดเปิดได้** app
 - Products (price from, next 30 days sold/remaining), paid-or-later bookings (customer first name only), settlement batches with the net amount and payout date.
 - Owner and partner admin: tap a product → capacity and price per day; change one future day (never below what is sold; a new price applies to new bookings only). Audited by the server (`partner.availability.updated`).
 - Bookings tab (owner, partner admin): a paid booking can be **confirmed** (the customer is notified) or marked **cannot serve** with a reason, which hands it to the Sabai team as a dispute — the partner never moves money; refunds stay in the normal refund flow.
+- The bookings tab shows how many paid bookings wait for the partner (`bookings_to_confirm` from `/partner/me`) and has a **รอร้านยืนยัน** filter (`?to_confirm=true`).
 - Same screen: **เพิ่มวันขาย** opens a range of days (at most 90; days that exist are left as they are) and a switch per item pauses or resumes selling (paused = hidden from the catalogue, new bookings refused; existing bookings untouched).
 - Offline mock: `partner@…` (owner), `partner-admin@…`, `partner-finance@…`. Real backend: `partner@sabai.test`, `partner-admin@sabai.test`, `partner-finance@sabai.test` from `scripts/local.sh seed-accounts` (prints the password).
