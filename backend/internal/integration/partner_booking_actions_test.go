@@ -121,3 +121,50 @@ func TestStaffSeesPartnerDeclinedQueue(t *testing.T) {
 		t.Errorf("invalid reason filter = %d, want 400", r.Status)
 	}
 }
+
+func TestPartnerSeesHowManyBookingsWaitForConfirmation(t *testing.T) {
+	i, owner, admin, finance := partnerWithTeam(t)
+	customer := newUser(t)
+	toConfirm := func(u user) any {
+		parts, _ := call(t, "GET", "/api/v1/partner/me", u.Token, nil).data()["partners"].([]any)
+		if len(parts) != 1 {
+			t.Fatalf("memberships = %v", parts)
+		}
+		return parts[0].(map[string]any)["bookings_to_confirm"]
+	}
+	if n := toConfirm(owner); n != float64(0) {
+		t.Errorf("no bookings yet: %v", n)
+	}
+	b1, _ := paid(t, i, customer, 1, "")
+	b2, _ := paid(t, i, customer, 1, "")
+	paid(t, i, customer, 1, "")
+	if n := toConfirm(admin); n != float64(3) {
+		t.Errorf("three paid: %v", n)
+	}
+	if n := toConfirm(finance); n != float64(0) {
+		t.Errorf("finance cannot act on bookings, count = %v", n)
+	}
+	base := "/api/v1/partner/" + i.partner + "/bookings"
+	if r := call(t, "POST", base+"/"+b1+"/confirm", owner.Token, nil); r.Status != 200 {
+		t.Fatalf("confirm = %d", r.Status)
+	}
+	if r := call(t, "POST", base+"/"+b2+"/decline", owner.Token, map[string]any{"reason": "ไม่มีเรือว่างวันนั้น"}); r.Status != 201 {
+		t.Fatalf("decline = %d", r.Status)
+	}
+	if n := toConfirm(owner); n != float64(1) {
+		t.Errorf("after confirming one and declining one: %v, want 1", n)
+	}
+	items, _ := call(t, "GET", base+"?to_confirm=true", owner.Token, nil).data()["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("to_confirm list = %v", items)
+	}
+	if id := items[0].(map[string]any)["id"]; id == b1 || id == b2 {
+		t.Errorf("to_confirm listed %v", id)
+	}
+	if all, _ := call(t, "GET", base+"?to_confirm=false", owner.Token, nil).data()["items"].([]any); len(all) != 3 {
+		t.Errorf("to_confirm=false = %d rows, want all 3", len(all))
+	}
+	if r := call(t, "GET", base+"?to_confirm=yes", owner.Token, nil); r.Status != 400 {
+		t.Errorf("to_confirm=yes = %d, want 400", r.Status)
+	}
+}

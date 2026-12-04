@@ -785,7 +785,7 @@ paths:
         bookings (partner.manage.own + OWNER/PARTNER_ADMIN). can_finance: settlements (settlement.read.own + OWNER/PARTNER_FINANCE).
       security: [{ bearerAuth: [] }]
       responses:
-        '200': { description: "data: { partners: [{partner_id, legal_name, status, member_role, can_manage, can_finance}] }" }
+        '200': { description: "data: { partners: [{partner_id, legal_name, status, member_role, can_manage, can_finance, bookings_to_confirm}] }. bookings_to_confirm: paid bookings not yet confirmed or declined (0 when can_manage is false)." }
         '403': { $ref: '#/components/responses/Forbidden' }
   /partner/{pid}/products:
     get:
@@ -904,6 +904,7 @@ paths:
       parameters:
         - { name: pid, in: path, required: true, schema: { type: string } }
         - { name: status, in: query, schema: { type: string, pattern: '^[A-Za-z_]{1,40}$' } }
+        - { name: to_confirm, in: query, schema: { type: boolean }, description: "true: only paid bookings still waiting to be confirmed or declined" }
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:

@@ -12,6 +12,7 @@ class PartnerMembership {
     required this.memberRole,
     required this.canManage,
     required this.canFinance,
+    this.bookingsToConfirm = 0,
   });
 
   final String partnerId;
@@ -20,6 +21,13 @@ class PartnerMembership {
   final String memberRole;
   final bool canManage;
   final bool canFinance;
+
+  /// Paid bookings still waiting for this partner to confirm or decline (0 for people who cannot act on them).
+  final int bookingsToConfirm;
+
+  PartnerMembership withToConfirm(int n) => PartnerMembership(
+      partnerId: partnerId, legalName: legalName, status: status, memberRole: memberRole, canManage: canManage, canFinance: canFinance,
+      bookingsToConfirm: n < 0 ? 0 : n);
 
   String get roleTh => switch (memberRole) {
         'OWNER' => 'เจ้าของ',
@@ -35,6 +43,7 @@ class PartnerMembership {
         memberRole: _s(j['member_role']),
         canManage: j['can_manage'] == true,
         canFinance: j['can_finance'] == true,
+        bookingsToConfirm: _i(j['bookings_to_confirm']),
       );
 }
 

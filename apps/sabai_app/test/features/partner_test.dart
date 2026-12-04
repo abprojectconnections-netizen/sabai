@@ -306,4 +306,53 @@ void main() {
     expect(seen, ['POST /partner/p1/bookings/b1/confirm ', 'POST /partner/p1/bookings/b1/decline {"reason":"ไม่มีรถว่าง"}']);
     expect(PartnerBooking.fromJson({'id': 'x', 'status': 'PAID', 'declined': true}).actionable, isFalse);
   });
+
+  testWidgets('the bookings tab counts what waits for the partner and filters it', (tester) async {
+    await _openPartner(tester, 'partner@example.com');
+    expect(find.descendant(of: find.byKey(const Key('ptab-bookings')), matching: find.text('การจอง (3)')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ptab-bookings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('qf-pbookings-TO_CONFIRM')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pbooking-mock-pb-1')), findsNothing, reason: 'already confirmed');
+    expect(find.byKey(const Key('pbooking-mock-pb-3')), findsNothing, reason: 'cancelled');
+    expect(find.byKey(const Key('pbooking-mock-pb-2')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('pbooking-mock-pb-2-confirm')));
+    await tester.tap(find.byKey(const Key('pbooking-mock-pb-2-confirm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmBookingOk')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('ptab-bookings')), matching: find.text('การจอง (2)')), findsOneWidget);
+  });
+
+  test('mock and HTTP: bookings_to_confirm and ?to_confirm', () async {
+    final owner = MockRepository();
+    await owner.login(email: 'partner@example.com', password: 'password123');
+    expect((await owner.partnerMemberships()).single.bookingsToConfirm, 3);
+    expect((await owner.partnerBookings('mock-partner-1', toConfirm: true)).items.map((b) => b.id), ['mock-pb-2', 'mock-pb-4', 'mock-pb-5']);
+    await owner.declinePartnerBooking('mock-partner-1', 'mock-pb-5', 'ไม่มีรถว่าง');
+    expect((await owner.partnerMemberships()).single.bookingsToConfirm, 2);
+    final finance = MockRepository();
+    await finance.login(email: 'partner-finance@example.com', password: 'password123');
+    expect((await finance.partnerMemberships()).single.bookingsToConfirm, 0);
+
+    final seen = <String>[];
+    final repo = HttpRepository(
+      baseUrl: 'https://api.example.test',
+      mode: ApiMode.beta,
+      client: MockClient((req) async {
+        if (req.url.path == '/auth/login') {
+          return _json(200, {'data': {'access_token': 'tok', 'token_type': 'Bearer', 'user': {'id': 'u', 'email': 'a@b.c', 'display_name': 'A'}}});
+        }
+        seen.add('${req.url.path}?${req.url.query}');
+        return req.url.path == '/partner/me'
+            ? _json(200, {'data': {'partners': [{'partner_id': 'p1', 'legal_name': 'ร้าน', 'status': 'APPROVED', 'member_role': 'OWNER', 'can_manage': true, 'can_finance': true, 'bookings_to_confirm': 4}]}})
+            : _json(200, {'data': {'items': [], 'total': 0}});
+      }),
+    );
+    await repo.login(email: 'a@b.c', password: 'password1');
+    expect((await repo.partnerMemberships()).single.bookingsToConfirm, 4);
+    await repo.partnerBookings('p1', toConfirm: true);
+    expect(seen.last, '/partner/p1/bookings?limit=20&offset=0&to_confirm=true');
+  });
 }

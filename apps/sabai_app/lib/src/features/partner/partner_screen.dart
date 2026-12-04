@@ -47,7 +47,8 @@ class _PartnerScreenState extends State<PartnerScreen> {
     }
     final tabs = <(String, String, Widget)>[
       if (m.canManage) ('products', 'สินค้า', _ProductsTab(key: ValueKey('p-${m.partnerId}'))),
-      if (m.canManage) ('bookings', 'การจอง', _BookingsTab(key: ValueKey('b-${m.partnerId}'))),
+      if (m.canManage)
+        ('bookings', m.bookingsToConfirm > 0 ? 'การจอง (${m.bookingsToConfirm})' : 'การจอง', _BookingsTab(key: ValueKey('b-${m.partnerId}'))),
       if (m.canFinance) ('settlements', 'รอบจ่าย', _SettlementsTab(key: ValueKey('s-${m.partnerId}'))),
     ];
     return DefaultTabController(
@@ -197,7 +198,7 @@ class _BookingsTabState extends State<_BookingsTab> {
     return WorkQueueView<PartnerBooking>(
       name: 'pbookings',
       state: c.bookings,
-      filters: const [('', 'ทั้งหมด'), ('PAID', 'ชำระแล้ว'), ('CONFIRMED', 'ยืนยันแล้ว'), ('COMPLETED', 'เสร็จสิ้น'), ('CANCELLED', 'ยกเลิก')],
+      filters: const [(PartnerController.toConfirmFilter, 'รอร้านยืนยัน'), ('', 'ทั้งหมด'), ('PAID', 'ชำระแล้ว'), ('CONFIRMED', 'ยืนยันแล้ว'), ('COMPLETED', 'เสร็จสิ้น'), ('CANCELLED', 'ยกเลิก')],
       onFilter: (s) => c.loadBookings(status: s),
       onRefresh: () => c.loadBookings(),
       onMore: () => c.loadBookings(more: true),

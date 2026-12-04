@@ -114,9 +114,16 @@ class PartnerController extends ChangeNotifier {
   Future<void> loadProducts({bool more = false}) =>
       _load(products, (pid, offset) => _repo.partnerProducts(pid, offset: offset, limit: pageSize), more: more);
 
+  /// Filter value for "waiting for us": paid and not yet confirmed or declined (server: ?to_confirm=true).
+  static const toConfirmFilter = 'TO_CONFIRM';
+
   Future<void> loadBookings({String? status, bool more = false}) => _load(
-      bookings, (pid, offset) => _repo.partnerBookings(pid, status: bookings.status, offset: offset, limit: pageSize),
-      status: status, more: more);
+      bookings,
+      (pid, offset) => bookings.status == toConfirmFilter
+          ? _repo.partnerBookings(pid, toConfirm: true, offset: offset, limit: pageSize)
+          : _repo.partnerBookings(pid, status: bookings.status, offset: offset, limit: pageSize),
+      status: status,
+      more: more);
 
   Future<void> loadSettlements({bool more = false}) =>
       _load(settlements, (pid, offset) => _repo.partnerSettlements(pid, offset: offset, limit: pageSize), more: more);
@@ -195,6 +202,7 @@ extension PartnerAvailabilityActions on PartnerController {
       }
       final next = decline == null ? b.copyWith(status: 'CONFIRMED') : b.copyWith(declined: true);
       bookings.items = [for (final x in bookings.items) x.id == b.id ? next : x];
+      memberships = [for (final m in memberships) m.partnerId == pid ? m.withToConfirm(m.bookingsToConfirm - 1) : m];
       _notify();
       return null;
     } catch (e) {

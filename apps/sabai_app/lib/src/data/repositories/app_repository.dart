@@ -155,7 +155,8 @@ abstract class AppRepository {
   Future<StaffPage<PartnerProduct>> partnerProducts(String partnerId, {int offset = 0, int limit = 20});
 
   /// GET /partner/{pid}/bookings (owner, partner admin): paid or later, customer first name only.
-  Future<StaffPage<PartnerBooking>> partnerBookings(String partnerId, {String status = '', int offset = 0, int limit = 20});
+  /// [toConfirm]: only paid bookings still waiting to be confirmed or declined.
+  Future<StaffPage<PartnerBooking>> partnerBookings(String partnerId, {String status = '', bool toConfirm = false, int offset = 0, int limit = 20});
 
   /// GET /partner/{pid}/settlements (owner, partner finance).
   Future<StaffPage<PartnerSettlement>> partnerSettlements(String partnerId, {int offset = 0, int limit = 20});
