@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -42,6 +43,10 @@ func createRequest(db *sql.DB) gin.HandlerFunc {
 		var in roleRequest
 		if err := c.ShouldBindJSON(&in); err != nil || in.UserID == "" {
 			apiresponse.BadRequest(c, "user_id and role are required")
+			return
+		}
+		if utf8.RuneCountInString(in.Reason) > 500 { // role_change_requests.reason is VARCHAR(500)
+			apiresponse.BadRequest(c, "reason is at most 500 characters")
 			return
 		}
 		role := strings.ToUpper(strings.TrimSpace(in.Role))

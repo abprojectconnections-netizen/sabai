@@ -1,0 +1,59 @@
+//go:build integration
+
+package integration
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+func TestTicketAssignmentOnlyToTicketHandlersAndNotWhenClosed(t *testing.T) {
+	customer, staff, officer := newUser(t), newUser(t, "STAFF"), newUser(t, "BOOKING_OFFICER")
+	created := call(t, "POST", "/api/v1/support/tickets", customer.Token, ticketBody("ทดสอบการมอบหมาย"))
+	if created.Status != 201 {
+		t.Fatalf("create: %d %v", created.Status, created.Body)
+	}
+	assign := "/api/v1/portal/tickets/" + created.data()["id"].(string) + "/assign"
+	for name, id := range map[string]string{"a customer": customer.ID, "an unknown id": uuid.NewString(), "a long string": strings.Repeat("x", 80), "an auditor": newUser(t, "AUDITOR").ID} {
+		if r := call(t, "PATCH", assign, staff.Token, map[string]string{"staff_user_id": id}); r.Status != 400 {
+			t.Errorf("assign to %s = %d, want 400", name, r.Status)
+		}
+	}
+	if col(t, "SELECT COALESCE(assigned_staff_id, '') FROM support_tickets WHERE id = ?", created.data()["id"]) != "" {
+		t.Fatal("a refused assignment changed the ticket")
+	}
+	if r := call(t, "PATCH", assign, staff.Token, map[string]string{"staff_user_id": officer.ID}); r.Status != 200 {
+		t.Fatalf("assign to a booking officer (support.manage) = %d %v", r.Status, r.Body)
+	}
+	mustOK(t, "close", "UPDATE support_tickets SET status = 'CLOSED' WHERE id = ?", created.data()["id"])
+	if r := call(t, "PATCH", assign, staff.Token, map[string]string{"staff_user_id": staff.ID}); r.Status != 409 {
+		t.Errorf("assigning a closed ticket = %d, want 409", r.Status)
+	}
+	if st := col(t, "SELECT status FROM support_tickets WHERE id = ?", created.data()["id"]); st != "CLOSED" {
+		t.Errorf("closed ticket reopened as %s", st)
+	}
+}
+
+func TestStaffTextInputsAreBounded(t *testing.T) {
+	staff, admin := newUser(t, "STAFF"), newUser(t, "ADMIN")
+	i := newInventory(t, 5, "1000.00")
+	bid, _ := paid(t, i, newUser(t), 1, "")
+	for name, body := range map[string]map[string]string{
+		"reason 101":       {"booking_id": bid, "reason": strings.Repeat("ร", 101)},
+		"description 5001": {"booking_id": bid, "reason": "NO_SHOW", "description": strings.Repeat("ร", 5001)},
+		"blank reason":     {"booking_id": bid, "reason": "   "},
+	} {
+		if r := call(t, "POST", "/api/v1/portal/disputes", staff.Token, body); r.Status != 400 {
+			t.Errorf("dispute %s = %d, want 400", name, r.Status)
+		}
+	}
+	if r := call(t, "POST", "/api/v1/portal/disputes", staff.Token, map[string]string{"booking_id": bid, "reason": strings.Repeat("ร", 100)}); r.Status != 201 {
+		t.Errorf("100-char reason = %d, want 201", r.Status)
+	}
+	target := newUser(t)
+	if r := call(t, "POST", "/api/v1/admin/role-requests", admin.Token, map[string]string{"user_id": target.ID, "role": "STAFF", "reason": strings.Repeat("ร", 501)}); r.Status != 400 {
+		t.Errorf("role request with a 501-char reason = %d, want 400", r.Status)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -68,6 +69,7 @@ func queue(db *sql.DB) gin.HandlerFunc {
 
 var errNotFound = errors.New("not found")
 var errConflict = errors.New("conflict")
+var errBadAssignee = errors.New("assignee cannot handle tickets")
 
 // inTx runs fn in a transaction; any error (including a failed audit write) rolls everything back.
 func inTx(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
@@ -162,10 +164,29 @@ func ticketAssign(db *sql.DB) gin.HandlerFunc {
 		id := c.Param("id")
 		err := inTx(c.Request.Context(), db, func(tx *sql.Tx) error {
 			var old sql.NullString
-			if err := tx.QueryRowContext(c.Request.Context(), "SELECT assigned_staff_id FROM support_tickets WHERE id=? AND deleted_at IS NULL FOR UPDATE", id).Scan(&old); errors.Is(err, sql.ErrNoRows) {
+			var status string
+			if err := tx.QueryRowContext(c.Request.Context(), "SELECT assigned_staff_id, status FROM support_tickets WHERE id=? AND deleted_at IS NULL FOR UPDATE", id).Scan(&old, &status); errors.Is(err, sql.ErrNoRows) {
 				return errNotFound
 			} else if err != nil {
 				return err
+			}
+			// Assigning moves the ticket to IN_PROGRESS, so it obeys the same transitions as a status change:
+			// a CLOSED ticket is final and is not reopened by an assignment.
+			if status != "IN_PROGRESS" && !allowed(ticketTransitions, status, "IN_PROGRESS") {
+				return errConflict
+			}
+			// support_tickets.assigned_staff_id has no foreign key: the assignee must be an active person who handles
+			// tickets, never a customer or a made-up id.
+			var handlers int
+			if err := tx.QueryRowContext(c.Request.Context(), `SELECT COUNT(*) FROM users u
+				JOIN user_roles ur ON ur.user_id = u.id AND ur.deleted_at IS NULL
+				JOIN role_permissions rp ON rp.role_id = ur.role_id AND rp.deleted_at IS NULL
+				JOIN permissions p ON p.id = rp.permission_id AND p.deleted_at IS NULL AND p.code = 'support.manage'
+				WHERE u.id = ? AND u.status = 'ACTIVE' AND u.deleted_at IS NULL`, r.StaffUserID).Scan(&handlers); err != nil {
+				return err
+			}
+			if handlers == 0 {
+				return errBadAssignee
 			}
 			if _, err := tx.ExecContext(c.Request.Context(), "UPDATE support_tickets SET assigned_staff_id=?,status='IN_PROGRESS',updated_at=? WHERE id=?", r.StaffUserID, time.Now().UTC(), id); err != nil {
 				return err
@@ -175,6 +196,10 @@ func ticketAssign(db *sql.DB) gin.HandlerFunc {
 		switch {
 		case errors.Is(err, errNotFound):
 			apiresponse.NotFound(c, "ticket not found")
+		case errors.Is(err, errBadAssignee):
+			apiresponse.BadRequest(c, "staff_user_id must be an active staff member who handles tickets")
+		case errors.Is(err, errConflict):
+			apiresponse.Conflict(c, "a closed ticket cannot be assigned")
 		case err != nil:
 			apiresponse.Internal(c)
 		default:
@@ -186,8 +211,14 @@ func ticketAssign(db *sql.DB) gin.HandlerFunc {
 func createDispute(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var r disputeRequest
-		if err := c.ShouldBindJSON(&r); err != nil || r.BookingID == "" || r.Reason == "" {
+		if err := c.ShouldBindJSON(&r); err != nil || r.BookingID == "" || strings.TrimSpace(r.Reason) == "" {
 			apiresponse.BadRequest(c, "booking_id and reason are required")
+			return
+		}
+		r.Reason = strings.TrimSpace(r.Reason)
+		// disputes.reason is VARCHAR(100); the description is TEXT but a work queue entry, not a document
+		if utf8.RuneCountInString(r.Reason) > 100 || utf8.RuneCountInString(r.Description) > 5000 {
+			apiresponse.BadRequest(c, "reason is at most 100 characters and description at most 5000")
 			return
 		}
 		p, _ := auth.CurrentPrincipal(c)
