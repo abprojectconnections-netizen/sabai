@@ -57,3 +57,28 @@ func TestStaffTextInputsAreBounded(t *testing.T) {
 		t.Errorf("role request with a 501-char reason = %d, want 400", r.Status)
 	}
 }
+
+func TestBookingReviewsAreFirstHand(t *testing.T) {
+	i := newInventory(t, 5, "1000.00")
+	alice, bob := newUser(t), newUser(t)
+	bid, _ := paid(t, i, alice, 1, "")
+	review := func(u user, id string) int {
+		return call(t, "POST", "/api/v1/reviews", u.Token, map[string]any{"subject_type": "BOOKING", "subject_id": id, "rating": 1, "body": "แย่มาก"}).Status
+	}
+	if s := review(bob, bid); s != 404 {
+		t.Errorf("reviewing someone else's booking = %d, want 404", s)
+	}
+	if s := review(bob, uuid.NewString()); s != 404 {
+		t.Errorf("reviewing a booking that does not exist = %d, want 404", s)
+	}
+	unpaid := idem(t, "POST", "/api/v1/bookings", alice.Token, "rv-"+uuid.NewString(), i.body(1, ""))
+	if s := review(alice, unpaid.data()["id"].(string)); s != 400 {
+		t.Errorf("reviewing an unpaid booking = %d, want 400", s)
+	}
+	if s := review(alice, bid); s != 201 {
+		t.Errorf("reviewing my paid booking = %d, want 201", s)
+	}
+	if n := col(t, "SELECT COUNT(*) FROM reviews WHERE subject_type = 'BOOKING' AND subject_id = ?", bid); n != "1" {
+		t.Errorf("reviews on the booking = %s, want 1 (only the owner's)", n)
+	}
+}
