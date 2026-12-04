@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -124,8 +125,17 @@ func statusChange(db *sql.DB, table, subject, action string, t transitions) gin.
 			if !allowed(t, old, r.Status) {
 				return errConflict
 			}
-			if _, err := tx.ExecContext(c.Request.Context(), "UPDATE "+table+" SET status=?,updated_at=? WHERE id=? AND status=?", r.Status, time.Now().UTC(), id, old); err != nil {
+			now := time.Now().UTC()
+			if _, err := tx.ExecContext(c.Request.Context(), "UPDATE "+table+" SET status=?,updated_at=? WHERE id=? AND status=?", r.Status, now, id, old); err != nil {
 				return err
+			}
+			if table == "bookings" {
+				// Same history every other booking transition writes (payment webhook, expiry, refund, partner).
+				p, _ := auth.CurrentPrincipal(c)
+				if _, err := tx.ExecContext(c.Request.Context(), `INSERT INTO booking_status_histories (id, created_at, booking_id, from_status, to_status, actor_type, actor_id, reason, request_id)
+					VALUES (?, ?, ?, ?, ?, 'STAFF', ?, NULLIF(?, ''), NULLIF(?, ''))`, uuid.NewString(), now, id, old, r.Status, p.UserID, truncate(r.Note, 255), c.GetString("request_id")); err != nil {
+					return err
+				}
 			}
 			return auditChange(c, tx, action, subject, id, gin.H{"status": old}, gin.H{"status": r.Status, "note": r.Note})
 		})
@@ -211,4 +221,13 @@ func createDispute(db *sql.DB) gin.HandlerFunc {
 func auditChange(c *gin.Context, tx audit.Execer, action, subject, id string, before, after any) error {
 	p, _ := auth.CurrentPrincipal(c)
 	return audit.Log(c.Request.Context(), tx, audit.Entry{ActorUserID: p.UserID, Action: action, SubjectType: subject, SubjectID: id, Before: before, After: after, IPAddress: c.ClientIP(), RequestID: c.GetString("request_id")})
+}
+
+// truncate cuts s to at most n runes (history reasons are VARCHAR(255)).
+func truncate(s string, n int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) > n {
+		r = r[:n]
+	}
+	return string(r)
 }

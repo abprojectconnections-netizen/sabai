@@ -39,6 +39,7 @@ func TestAuditFailureRollsBackTheStatusChange(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT status FROM bookings").WithArgs("b1").WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("PENDING"))
 	mock.ExpectExec("UPDATE bookings SET status").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO booking_status_histories").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO audit_logs").WillReturnError(errors.New("disk full"))
 	mock.ExpectRollback()
 	res := testutil.Do(t, r, "staff-1", "PATCH", "/t/bookings/b1/status", map[string]string{"status": "CONFIRMED"})

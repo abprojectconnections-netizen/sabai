@@ -50,6 +50,11 @@ func TestPartnerConfirmsOrDeclinesPaidBookings(t *testing.T) {
 	if n != 1 {
 		t.Errorf("confirm audit rows = %d", n)
 	}
+	db.QueryRow(`SELECT COUNT(*) FROM booking_status_histories WHERE booking_id = ? AND from_status = 'PAID' AND to_status = 'CONFIRMED'
+		AND actor_type = 'SUPPLIER' AND actor_id = ?`, b1, admin.ID).Scan(&n)
+	if n != 1 {
+		t.Errorf("status history rows = %d, want 1 (SUPPLIER, PAID -> CONFIRMED)", n)
+	}
 	if r := call(t, "POST", base+b1+"/confirm", owner.Token, nil); r.Status != 409 {
 		t.Errorf("confirm twice = %d, want 409", r.Status)
 	}

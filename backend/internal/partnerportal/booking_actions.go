@@ -74,6 +74,10 @@ func confirmBooking(db *sql.DB) gin.HandlerFunc {
 			if _, err := tx.ExecContext(ctx, "UPDATE bookings SET status = 'CONFIRMED', updated_at = ? WHERE id = ? AND status = 'PAID'", now, c.Param("bid")); err != nil {
 				return err
 			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO booking_status_histories (id, created_at, booking_id, from_status, to_status, actor_type, actor_id, reason, request_id)
+				VALUES (?, ?, ?, 'PAID', 'CONFIRMED', 'SUPPLIER', ?, 'confirmed by partner', NULLIF(?, ''))`, uuid.NewString(), now, c.Param("bid"), p.UserID, c.GetString("request_id")); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, "INSERT INTO notifications (id, created_at, updated_at, user_id, type, title, body) VALUES (?, ?, ?, ?, ?, ?, ?)",
 				uuid.NewString(), now, now, customer, "BOOKING_CONFIRMED", "ร้านยืนยันการจองแล้ว", "การจอง "+code+" ได้รับการยืนยันจากผู้ให้บริการแล้ว"); err != nil {
 				return err

@@ -420,6 +420,11 @@ func TestPortalTransitionsAreEnforcedAndAudited(t *testing.T) {
 	if r := call(t, "PATCH", "/api/v1/portal/bookings/"+uuid.NewString()+"/status", staff.Token, map[string]string{"status": "CONFIRMED"}); r.Status != 404 {
 		t.Errorf("unknown booking = %d", r.Status)
 	}
+	var hist int
+	db.QueryRow("SELECT COUNT(*) FROM booking_status_histories WHERE booking_id = ? AND actor_type = 'STAFF' AND actor_id = ?", bid, staff.ID).Scan(&hist)
+	if hist != 2 {
+		t.Errorf("status history rows = %d, want 2 (PENDING->CONFIRMED, CONFIRMED->CANCELLED)", hist)
+	}
 	var audits int
 	db.QueryRow("SELECT COUNT(*) FROM audit_logs WHERE subject_type = 'booking' AND subject_id = ? AND actor_user_id = ?", bid, staff.ID).Scan(&audits)
 	if audits != 2 {
