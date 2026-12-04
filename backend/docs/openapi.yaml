@@ -785,7 +785,7 @@ paths:
         bookings (partner.manage.own + OWNER/PARTNER_ADMIN). can_finance: settlements (settlement.read.own + OWNER/PARTNER_FINANCE).
       security: [{ bearerAuth: [] }]
       responses:
-        '200': { description: "data: { partners: [{partner_id, legal_name, status, member_role, can_manage, can_finance, bookings_to_confirm}] }. bookings_to_confirm: paid bookings not yet confirmed or declined (0 when can_manage is false)." }
+        '200': { description: "data: { partners: [{partner_id, legal_name, status, member_role, can_manage, can_finance, bookings_to_confirm}] }. bookings_to_confirm: paid bookings not yet confirmed or declined (0 when can_manage is false). The owner and PARTNER_ADMIN members also get a PARTNER_NEW_BOOKING notification (GET /notifications) when a booking of theirs is paid." }
         '403': { $ref: '#/components/responses/Forbidden' }
   /partner/{pid}/products:
     get:

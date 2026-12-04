@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"io"
@@ -20,6 +21,8 @@ type Deps struct {
 	DB       *sql.DB
 	Cfg      safety.Config
 	Provider payment.Provider
+	// OnChargeApplied is passed to the payment service (see payment.Service.OnChargeApplied): after-commit, best effort.
+	OnChargeApplied func(ctx context.Context, provider, paymentReference string)
 }
 
 // Register mounts customer endpoints on `secured` (already authenticated) and the provider webhook on `public`.
@@ -27,6 +30,7 @@ func Register(public, secured *gin.RouterGroup, d Deps) {
 	bs := booking.NewService(d.DB)
 	ps := payment.NewService(d.DB, d.Provider, d.Cfg)
 	ps.Refunds = refund.NewService(d.DB, d.Provider, d.Cfg) // settles REFUND_* webhooks (async PSP refunds)
+	ps.OnChargeApplied = d.OnChargeApplied
 	user := auth.RequirePermission("booking.create")
 	secured.POST("/bookings", user, createBooking(bs, d))
 	secured.POST("/payments/intents", user, createIntent(ps))

@@ -36,6 +36,10 @@ type Service struct {
 	// Refunds settles REFUND_* webhook events (the refund service; set at wiring time because refund imports payment).
 	// Without it those events are recorded as unknown.
 	Refunds RefundEventHandler
+	// OnChargeApplied, when set, is told about a CHARGE_SUCCEEDED event after its transaction has COMMITTED (never
+	// inside it): it is a best-effort side effect (e.g. telling the partner about a new paid booking) and can neither
+	// block, slow down nor roll back the payment. It runs once per applied event; duplicates are never re-announced.
+	OnChargeApplied func(ctx context.Context, provider, paymentReference string)
 }
 
 // RefundEventHandler applies a verified REFUND_* event inside the webhook's transaction.
@@ -210,6 +214,9 @@ func (s *Service) HandleWebhook(ctx context.Context, signature string, body []by
 	}
 	if err := tx.Commit(); err != nil {
 		return Failed, err
+	}
+	if res == Applied && ev.Type == "CHARGE_SUCCEEDED" && s.OnChargeApplied != nil {
+		s.OnChargeApplied(ctx, s.provider.Code(), ev.PaymentReference)
 	}
 	return res, nil
 }
