@@ -122,9 +122,15 @@ type disputeRow struct {
 	Resolution   string   `json:"resolution"`
 	CreatedAt    string   `json:"created_at"`
 	NextStatuses []string `json:"next_statuses"`
+	// What staff need to decide without opening the booking: its state and amount, and whose product it is.
+	BookingStatus string `json:"booking_status"`
+	BookingTotal  string `json:"booking_total"`
+	Currency      string `json:"currency"`
+	PartnerName   string `json:"partner_name"`
 }
 
-// listDisputes supports ?status, ?limit and ?offset, newest first.
+// listDisputes supports ?status, ?reason (e.g. PARTNER_DECLINED: a partner said it cannot serve the booking), ?limit
+// and ?offset, newest first.
 func listDisputes(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		limit, offset, ok := apiresponse.Page(c)
@@ -136,6 +142,13 @@ func listDisputes(db *sql.DB) gin.HandlerFunc {
 		if !statusFilter(c, "d.status", &where, &args) {
 			return
 		}
+		if rs := strings.ToUpper(strings.TrimSpace(c.Query("reason"))); rs != "" {
+			if !statusFormat.MatchString(rs) {
+				apiresponse.BadRequest(c, "reason is invalid")
+				return
+			}
+			where, args = append(where, "d.reason = ?"), append(args, rs)
+		}
 		cond := strings.Join(where, " AND ")
 		var total int
 		if err := db.QueryRowContext(c.Request.Context(), "SELECT COUNT(*) FROM disputes d WHERE "+cond, args...).Scan(&total); err != nil {
@@ -143,8 +156,10 @@ func listDisputes(db *sql.DB) gin.HandlerFunc {
 			return
 		}
 		rows, err := db.QueryContext(c.Request.Context(), `SELECT d.id, d.booking_id, COALESCE(b.booking_code, ''), d.reason, COALESCE(d.description, ''),
-			d.status, COALESCE(u.email, ''), COALESCE(d.assigned_staff_id, ''), COALESCE(d.resolution, ''), DATE_FORMAT(d.created_at, `+dbtime.SQLDateTime+`)
+			d.status, COALESCE(u.email, ''), COALESCE(d.assigned_staff_id, ''), COALESCE(d.resolution, ''), DATE_FORMAT(d.created_at, `+dbtime.SQLDateTime+`),
+			COALESCE(b.status, ''), COALESCE(CAST(b.total_amount AS CHAR), ''), COALESCE(b.currency_code, ''), COALESCE(p.legal_name, '')
 			FROM disputes d LEFT JOIN bookings b ON b.id = d.booking_id LEFT JOIN users u ON u.id = d.opened_by_user_id
+			LEFT JOIN partners p ON p.id = b.partner_id
 			WHERE `+cond+` ORDER BY d.created_at DESC, d.id DESC LIMIT ? OFFSET ?`, append(append([]any{}, args...), limit, offset)...)
 		if err != nil {
 			apiresponse.Internal(c)
@@ -154,7 +169,8 @@ func listDisputes(db *sql.DB) gin.HandlerFunc {
 		items := []disputeRow{}
 		for rows.Next() {
 			var r disputeRow
-			if err := rows.Scan(&r.ID, &r.BookingID, &r.BookingCode, &r.Reason, &r.Description, &r.Status, &r.OpenedBy, &r.AssignedTo, &r.Resolution, &r.CreatedAt); err != nil {
+			if err := rows.Scan(&r.ID, &r.BookingID, &r.BookingCode, &r.Reason, &r.Description, &r.Status, &r.OpenedBy, &r.AssignedTo, &r.Resolution, &r.CreatedAt,
+				&r.BookingStatus, &r.BookingTotal, &r.Currency, &r.PartnerName); err != nil {
 				apiresponse.Internal(c)
 				return
 			}

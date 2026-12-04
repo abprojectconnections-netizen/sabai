@@ -282,4 +282,46 @@ void main() {
     expect(find.byKey(const Key('bk-mock-qb-1')), findsOneWidget);
     expect(tester.getSize(find.byKey(const Key('bk-mock-qb-1'))).width, lessThanOrEqualTo(900));
   });
+
+  testWidgets('staff: bookings a partner cannot serve have their own filter and show amount, partner and state', (tester) async {
+    tall(tester);
+    await pumpAndSignIn(tester, 'staff@example.com');
+    await openQueues(tester);
+    await tester.tap(find.byKey(const Key('tab-disputes')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ds-mock-qd-1')), findsOneWidget);
+    expect(find.byKey(const Key('ds-mock-qd-pd')), findsOneWidget);
+    expect(find.text('SB-1003 · ร้านแจ้งให้บริการไม่ได้'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('ds-mock-qd-pd-booking'))).data, 'ร้าน ทัวร์เกาะสวย · ยอด ฿5,400 · การจอง: ${statusLabelTh('PAID')}');
+    expect(find.byKey(const Key('ds-mock-qd-pd-hint')), findsOneWidget);
+    expect(find.byKey(const Key('ds-mock-qd-1-hint')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('disputesPartnerDeclined')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ds-mock-qd-1')), findsNothing);
+    expect(find.byKey(const Key('ds-mock-qd-pd')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('disputesPartnerDeclined')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ds-mock-qd-1')), findsOneWidget);
+  });
+
+  test('HTTP: dispute queue reason filter and booking details', () async {
+    final seen = <String>[];
+    final repo = HttpRepository(
+      baseUrl: 'https://api.example.test',
+      mode: ApiMode.beta,
+      client: MockClient((req) async {
+        if (req.url.path == '/auth/login') {
+          return json(200, {'data': {'access_token': 'tok', 'token_type': 'Bearer', 'user': {'id': 'u', 'email': 'a@b.c', 'display_name': 'A'}}});
+        }
+        seen.add('${req.url.path}?${req.url.query}');
+        return json(200, {'data': {'items': [{'id': 'd9', 'booking_id': 'b9', 'booking_code': 'SB-9', 'reason': 'PARTNER_DECLINED', 'status': 'OPEN',
+          'booking_status': 'PAID', 'booking_total': '3000.00', 'currency': 'THB', 'partner_name': 'ร้าน'}], 'total': 1}});
+      }),
+    );
+    await repo.login(email: 'a@b.c', password: 'password1');
+    final d = (await repo.staffDisputes(status: 'OPEN', reason: QueueDispute.partnerDeclined)).items.single;
+    expect([d.isPartnerDeclined, d.bookingStatus, d.bookingTotal, d.partnerName], [true, 'PAID', '3000.00', 'ร้าน']);
+    expect(seen, ['/portal/disputes?limit=20&offset=0&status=OPEN&reason=PARTNER_DECLINED']);
+  });
 }

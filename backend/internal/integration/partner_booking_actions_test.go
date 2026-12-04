@@ -89,3 +89,35 @@ func TestPartnerConfirmsOrDeclinesPaidBookings(t *testing.T) {
 		t.Errorf("list: b1 %v b2 %v", seen[b1], seen[b2])
 	}
 }
+
+func TestStaffSeesPartnerDeclinedQueue(t *testing.T) {
+	i, owner, _, _ := partnerWithTeam(t)
+	customer := newUser(t)
+	bid, _ := paid(t, i, customer, 2, "")
+	if r := call(t, "POST", "/api/v1/partner/"+i.partner+"/bookings/"+bid+"/decline", owner.Token, map[string]any{"reason": "เรือเสีย ให้บริการไม่ได้"}); r.Status != 201 {
+		t.Fatalf("decline = %d %v", r.Status, r.Body)
+	}
+	staff := newUser(t, "STAFF")
+	r := call(t, "GET", "/api/v1/portal/disputes?reason=partner_declined&status=OPEN&limit=100", staff.Token, nil)
+	items, _ := r.data()["items"].([]any)
+	var row map[string]any
+	for _, it := range items {
+		m := it.(map[string]any)
+		if m["reason"] != "PARTNER_DECLINED" {
+			t.Errorf("reason filter let through %v", m["reason"])
+		}
+		if m["booking_id"] == bid {
+			row = m
+		}
+	}
+	if row == nil {
+		t.Fatalf("declined booking not in the staff queue: %v", r.Body)
+	}
+	if row["booking_status"] != "PAID" || row["booking_total"] != "3000.00" || row["currency"] != "THB" || row["partner_name"] != "ร้านทดสอบ" ||
+		row["description"] != "เรือเสีย ให้บริการไม่ได้" {
+		t.Errorf("queue row = %v", row)
+	}
+	if r := call(t, "GET", "/api/v1/portal/disputes?reason=bad!", staff.Token, nil); r.Status != 400 {
+		t.Errorf("invalid reason filter = %d, want 400", r.Status)
+	}
+}

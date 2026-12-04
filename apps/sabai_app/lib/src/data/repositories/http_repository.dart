@@ -730,9 +730,10 @@ class HttpRepository implements AppRepository {
   }
 
   @override
-  Future<StaffPage<QueueDispute>> staffDisputes({String status = '', int offset = 0, int limit = 20}) {
+  Future<StaffPage<QueueDispute>> staffDisputes({String status = '', String reason = '', int offset = 0, int limit = 20}) {
     final params = <String, String>{'limit': '$limit', 'offset': '$offset'};
     if (status.isNotEmpty) params['status'] = status;
+    if (reason.isNotEmpty) params['reason'] = reason;
     return _staffPage('/portal/disputes', params, QueueDispute.fromJson);
   }
 

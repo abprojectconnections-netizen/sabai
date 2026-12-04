@@ -574,8 +574,11 @@ class MockRepository implements AppRepository {
   QueueBooking _qb(String id, String code, String status, String total, String email) => QueueBooking(
       id: id, code: code, status: status, currency: 'THB', total: total, customerEmail: email, createdAt: '2030-01-08T09:00:00Z', nextStatuses: _bookingTransitions[status] ?? const []);
 
-  QueueDispute _qd(String id, String bookingId, String code, String reason, String description, String status, String by) => QueueDispute(
-      id: id, bookingId: bookingId, bookingCode: code, reason: reason, description: description, status: status, openedBy: by, createdAt: '2030-01-09T09:00:00Z', nextStatuses: _disputeTransitions[status] ?? const []);
+  QueueDispute _qd(String id, String bookingId, String code, String reason, String description, String status, String by,
+          {String bookingStatus = 'CONFIRMED', String total = '1800.00', String partner = 'ทัวร์เกาะสวย'}) =>
+      QueueDispute(
+          id: id, bookingId: bookingId, bookingCode: code, reason: reason, description: description, status: status, openedBy: by, createdAt: '2030-01-09T09:00:00Z',
+          nextStatuses: _disputeTransitions[status] ?? const [], bookingStatus: bookingStatus, bookingTotal: total, partnerName: partner);
 
   QueuePartner _qp(String id, String name, String status, String owner) => QueuePartner(
       id: id, legalName: name, status: status, ownerEmail: owner, createdAt: '2030-01-07T09:00:00Z', nextStatuses: _partnerTransitions[status] ?? const []);
@@ -587,6 +590,8 @@ class MockRepository implements AppRepository {
   ];
   late final List<QueueDispute> _queueDisputes = [
     _qd('mock-qd-1', 'mock-qb-2', 'SB-1002', 'NO_SHOW', 'ลูกค้าแจ้งว่าไม่มีผู้รับที่จุดนัดพบ', 'OPEN', 'staff@example.com'),
+    _qd('mock-qd-pd', 'mock-qb-3', 'SB-1003', QueueDispute.partnerDeclined, 'เรือเสีย ออกทริปวันนั้นไม่ได้', 'OPEN', 'partner@example.com',
+        bookingStatus: 'PAID', total: '5400.00'),
   ];
   late final List<QueuePartner> _queuePartners = [
     _qp('mock-qp-1', 'ร้านอาหารริมทะเล', 'PENDING', 'owner1@example.com'),
@@ -611,9 +616,9 @@ class MockRepository implements AppRepository {
   }
 
   @override
-  Future<StaffPage<QueueDispute>> staffDisputes({String status = '', int offset = 0, int limit = 20}) async {
+  Future<StaffPage<QueueDispute>> staffDisputes({String status = '', String reason = '', int offset = 0, int limit = 20}) async {
     _requirePerm('support.manage');
-    return _page(_queueDisputes.where((d) => status.isEmpty || d.status == status).toList(), offset, limit);
+    return _page(_queueDisputes.where((d) => (status.isEmpty || d.status == status) && (reason.isEmpty || d.reason == reason)).toList(), offset, limit);
   }
 
   @override
@@ -724,7 +729,7 @@ class MockRepository implements AppRepository {
     }
     final b = _queueBookings.where((x) => x.id == bookingId).toList();
     if (b.isEmpty) throw const ApiError(code: 'NOT_FOUND', message: 'booking', status: 404);
-    _queueDisputes.insert(0, _qd('mock-qd-${_queueDisputes.length + 1}', b.first.id, b.first.code, reason.trim(), description.trim(), 'OPEN', _email));
+    _queueDisputes.insert(0, _qd('mock-qd-${_queueDisputes.where((d) => !d.isPartnerDeclined).length + 1}', b.first.id, b.first.code, reason.trim(), description.trim(), 'OPEN', _email));
   }
 
   // ---- Admin console (offline fixtures; the real rules live in the backend) ----
