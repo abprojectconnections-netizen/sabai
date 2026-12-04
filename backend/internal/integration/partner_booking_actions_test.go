@@ -2,7 +2,13 @@
 
 package integration
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
 
 func TestPartnerConfirmsOrDeclinesPaidBookings(t *testing.T) {
 	i, owner, admin, finance := partnerWithTeam(t)
@@ -166,5 +172,45 @@ func TestPartnerSeesHowManyBookingsWaitForConfirmation(t *testing.T) {
 	}
 	if r := call(t, "GET", base+"?to_confirm=yes", owner.Token, nil); r.Status != 400 {
 		t.Errorf("to_confirm=yes = %d, want 400", r.Status)
+	}
+}
+
+func TestPartnerPeopleAreToldAboutANewPaidBookingOnce(t *testing.T) {
+	i, owner, admin, finance := partnerWithTeam(t)
+	customer := newUser(t)
+	count := func(u user) int {
+		var n int
+		if err := db.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND type = 'PARTNER_NEW_BOOKING'", u.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	b := idem(t, "POST", "/api/v1/bookings", customer.Token, "nb-"+uuid.NewString(), i.body(1, ""))
+	if b.Status != 201 {
+		t.Fatalf("booking: %d %v", b.Status, b.Body)
+	}
+	in := idem(t, "POST", "/api/v1/payments/intents", customer.Token, "ni-"+uuid.NewString(), map[string]any{"booking_id": b.data()["id"], "method": "PROMPTPAY_QR"})
+	if in.Status != 201 {
+		t.Fatalf("intent: %d %v", in.Status, in.Body)
+	}
+	if count(owner)+count(admin) != 0 {
+		t.Fatal("notified before payment")
+	}
+	body := webhookBody("nev-"+uuid.NewString(), "CHARGE_SUCCEEDED", in.data()["payment_reference"].(string), in.data()["amount"].(string), time.Now())
+	if r := sendWebhook(t, body, ""); r.data()["result"] != "APPLIED" {
+		t.Fatalf("webhook: %v", r.Body)
+	}
+	if count(owner) != 1 || count(admin) != 1 || count(finance) != 0 || count(customer) != 0 {
+		t.Errorf("notifications owner %d admin %d finance %d customer %d, want 1/1/0/0", count(owner), count(admin), count(finance), count(customer))
+	}
+	var text string
+	db.QueryRow("SELECT body FROM notifications WHERE user_id = ? AND type = 'PARTNER_NEW_BOOKING'", owner.ID).Scan(&text)
+	if !strings.Contains(text, b.data()["booking_code"].(string)) || strings.Contains(text, customer.Email) {
+		t.Errorf("notification body = %q", text)
+	}
+	// the provider retries the same event: nothing new
+	sendWebhook(t, body, "")
+	if count(owner) != 1 || count(admin) != 1 {
+		t.Errorf("after a duplicate event: owner %d admin %d, want 1/1", count(owner), count(admin))
 	}
 }

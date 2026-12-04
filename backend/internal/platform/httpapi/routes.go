@@ -76,7 +76,7 @@ func RegisterRoutesWith(router *gin.Engine, db *sql.DB, jwtSecret string, cfg sa
 		}
 		apiresponse.OK(c, gin.H{"flags": all})
 	})
-	financeapi.Register(v1, secured, financeapi.Deps{DB: db, Cfg: cfg, Provider: provider})
+	financeapi.Register(v1, secured, financeapi.Deps{DB: db, Cfg: cfg, Provider: provider, OnChargeApplied: partnerportal.NotifyNewPaidBooking(db)})
 	trips := secured.Group("/trips")
 	trips.Use(auth.RequireRoles("CUSTOMER", "PARTNER", "STAFF", "ADMIN"))
 	trip.RegisterRoutes(trips, trip.NewService(db))
