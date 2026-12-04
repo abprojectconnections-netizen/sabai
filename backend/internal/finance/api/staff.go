@@ -2,7 +2,10 @@ package api
 
 import (
 	"errors"
+	"regexp"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/travel-super-app/backend/internal/auth"
@@ -29,6 +32,10 @@ func RegisterRefunds(secured *gin.RouterGroup, d Deps) {
 		if b.Reason == "" {
 			b.Reason = "CUSTOMER_CANCELLATION"
 		}
+		if b.Reason = strings.ToUpper(strings.TrimSpace(b.Reason)); !reasonCode.MatchString(b.Reason) {
+			apiresponse.BadRequest(c, "reason_code must be 1-40 letters or underscores, e.g. CUSTOMER_CANCELLATION")
+			return
+		}
 		p, _ := auth.CurrentPrincipal(c)
 		r, err := rs.Create(c.Request.Context(), p.UserID, b.BookingID, b.Reason, b.Method, c.GetHeader("Idempotency-Key"), c.GetString("request_id"))
 		if err == nil && r.Status == "APPROVED" && b.Method == "ORIGINAL_METHOD" {
@@ -53,7 +60,8 @@ func RegisterRefunds(secured *gin.RouterGroup, d Deps) {
 			return
 		}
 		p, _ := auth.CurrentPrincipal(c)
-		err := rs.RecordConsent(c.Request.Context(), p.UserID, c.Param("id"), b.VersionID, b.Hash, c.ClientIP(), c.GetHeader("User-Agent"))
+		// device_info is VARCHAR(255): a long User-Agent is evidence worth keeping, not a reason to lose the consent
+		err := rs.RecordConsent(c.Request.Context(), p.UserID, c.Param("id"), b.VersionID, b.Hash, c.ClientIP(), firstRunes(c.GetHeader("User-Agent"), 255))
 		if err == nil {
 			// the refund may already be approved: now it can be paid out
 			_ = rs.Execute(c.Request.Context(), c.Param("id"))
@@ -70,7 +78,7 @@ func refundErr(c *gin.Context, err error, ok func()) {
 		disabled(c)
 	case errors.Is(err, refund.ErrNotFound):
 		apiresponse.NotFound(c, "not found")
-	case errors.Is(err, refund.ErrNothingDue), errors.Is(err, refund.ErrBadMethod), errors.Is(err, refund.ErrConsentWording):
+	case errors.Is(err, refund.ErrNothingDue), errors.Is(err, refund.ErrBadMethod), errors.Is(err, refund.ErrConsentWording), errors.Is(err, refund.ErrIdempotencyKey):
 		apiresponse.BadRequest(c, err.Error())
 	case errors.Is(err, refund.ErrSelfApproval), errors.Is(err, refund.ErrLimit):
 		apiresponse.ForbiddenWith(c, err.Error())
@@ -91,6 +99,10 @@ func RegisterStaff(portal *gin.RouterGroup, d Deps) {
 				Reason string `json:"reason"`
 			}
 			_ = c.ShouldBindJSON(&b)
+			if utf8.RuneCountInString(b.Reason) > 500 { // refund_approvals.reason is VARCHAR(500)
+				apiresponse.BadRequest(c, "reason is at most 500 characters")
+				return
+			}
 			p, _ := auth.CurrentPrincipal(c)
 			status, err := rs.Decide(c.Request.Context(), refund.Approver{UserID: p.UserID, Roles: p.Roles}, c.Param("id"), approve, b.Reason, c.GetString("request_id"))
 			if err == nil && status == "APPROVED" {
@@ -180,4 +192,14 @@ func RegisterStaff(portal *gin.RouterGroup, d Deps) {
 		p, _ := auth.CurrentPrincipal(c)
 		settleErr(c, ss.Payout(c.Request.Context(), p.UserID, c.Param("id")), func() { apiresponse.OK(c, gin.H{"status": "PAID"}) })
 	})
+}
+
+var reasonCode = regexp.MustCompile(`^[A-Z_]{1,40}$`) // refund_requests.reason_code is VARCHAR(40)
+
+func firstRunes(s string, n int) string {
+	r := []rune(strings.ToValidUTF8(s, ""))
+	if len(r) > n {
+		r = r[:n]
+	}
+	return string(r)
 }
