@@ -21,6 +21,7 @@ proposal. Nothing here goes live until the owner answers; the "proposed default"
 | 14 | Payment service provider choice, credentials and sandbox | Finance + Engineering | Mock by default. **Sandbox decided (owner, 2026-11-29): Stripe test mode is allowed outside production without go-live approvals** (test key only). The live PSP choice and live credentials are still open | `payment.Provider`, `payment.Stripe`, `safety.Sandbox` |
 | 15 | Go-live approvals | PSP, Legal, Accounting, Security | A real provider or live supplier needs all four recorded; otherwise the service refuses to start it | `go_live_approvals`, `safety.Check` |
 | 16 | Can the wallet pay for new bookings, or stay refund-credit only | Legal + Finance | Refund credit only: no top-up, transfer, withdrawal or checkout use | wallet module, web checkout |
+| 17 | Refund when a partner cannot serve a paid booking (full amount? who opens it? auto-approve?) | Finance (+ Legal for the wording) | **Not implemented**: the partner's decline opens a dispute and moves no money; staff handle it by hand. Proposal and questions: [0005](0005-partner-decline-refund.md) | — |
 
 Engineering follow-ups that unlock once an answer exists: tax-document generation and PDF (needs 1, 2, 4), wallet as a checkout method
 (needs 3 and 16), automatic provider statement fetching (needs 14), real-provider webhooks and signatures (needs 14).
