@@ -128,12 +128,12 @@ func settleDispute(ctx context.Context, tx *sql.Tx, refundID string, amount mone
 		return err
 	}
 	// The partner said it cannot serve this booking, so the seats the refund just released are not put back on sale:
-	// remaining sales for those days are closed (quantity_total = quantity_sold; other customers' bookings are kept).
+	// (complete has just marked the booking's holds RELEASED) remaining sales for those days are closed (quantity_total = quantity_sold; other customers' bookings are kept).
 	// The partner reopens a day itself with PATCH /partner/{pid}/availability/{aid} once it can serve again.
 	res, err := tx.ExecContext(ctx, `UPDATE inventory_availability a JOIN inventory_holds h ON h.inventory_item_id = a.inventory_item_id AND h.service_date = a.service_date
 		JOIN refund_requests r ON r.booking_id = h.booking_id
 		SET a.quantity_total = a.quantity_sold, a.updated_at = ?
-		WHERE r.id = ? AND h.status = 'CONSUMED' AND a.quantity_total > a.quantity_sold AND a.service_date >= UTC_DATE()`, now, refundID)
+		WHERE r.id = ? AND h.status IN ('CONSUMED','RELEASED') AND a.quantity_total > a.quantity_sold AND a.service_date >= UTC_DATE()`, now, refundID)
 	if err != nil {
 		return err
 	}
