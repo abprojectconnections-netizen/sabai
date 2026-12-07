@@ -154,6 +154,11 @@ func TestLoginAndRegisterValidation(t *testing.T) {
 		{"/auth/register", `{"email":"nope","password":"password1"}`},
 		{"/auth/register", `{"email":"a@b.co","password":"short"}`},
 		{"/auth/register", `x`},
+		{"/auth/register", `{"email":"a@b.co","password":"` + strings.Repeat("p", 73) + `"}`},
+		{"/auth/register", `{"email":"a@b.co","password":"` + strings.Repeat("ก", 25) + `"}`},
+		{"/auth/register", `{"email":"a@b.co","password":"password1","display_name":"` + strings.Repeat("ช", 101) + `"}`},
+		{"/auth/register", `{"email":"` + strings.Repeat("a", 250) + `@b.co","password":"password1"}`},
+		{"/auth/register", `{"email":"a b@c.co","password":"password1"}`},
 		{"/auth/login", `{"email":"","password":""}`},
 	} {
 		if w := post(c[0], c[1]); w.Code != 400 {
@@ -167,7 +172,7 @@ func TestLoginAndRegisterValidation(t *testing.T) {
 	hash, _ := bcrypt.GenerateFromPassword([]byte("password1"), bcrypt.MinCost)
 	mock.ExpectQuery("SELECT id, password_hash FROM users WHERE email = ?").WithArgs("a@b.co").WillReturnRows(sqlmock.NewRows([]string{"id", "h"}).AddRow(uid, string(hash)))
 	mock.ExpectExec("UPDATE users SET last_login_at").WillReturnResult(sqlmock.NewResult(0, 1))
-	w := post("/auth/login", `{"email":"a@b.co","password":"password1"}`)
+	w := post("/auth/login", `{"email":" a@b.co ","password":"password1"}`) // matched trimmed
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"token_type":"Bearer"`) {
 		t.Fatalf("login = %d %s", w.Code, w.Body.String())
 	}
@@ -200,7 +205,7 @@ func TestRegisterCreatesUserProfileAndCustomerRole(t *testing.T) {
 	mock.ExpectExec("INSERT INTO user_profiles").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO user_roles").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
-	w := post(`{"email":"a@b.co","password":"password1","display_name":"สมชาย ใจดี"}`)
+	w := post(`{"email":"  a@b.co ","password":"password1","display_name":" สมชาย ใจดี "}`) // stored trimmed
 	if w.Code != 201 || !strings.Contains(w.Body.String(), `"display_name":"สมชาย ใจดี"`) || strings.Contains(w.Body.String(), "password") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
