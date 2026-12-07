@@ -253,6 +253,10 @@ abstract class AppRepository {
   /// support.manage. Opens a dispute on a booking; [reason] is required (max 100 characters).
   Future<void> openDispute({required String bookingId, required String reason, String description = ''});
 
+  /// POST /portal/disputes/{id}/refund (refund.initiate): a full refund for a booking the partner cannot serve. It waits
+  /// for an approver; returns the refund id and amount.
+  Future<({String id, String amount})> openPartnerDeclineRefund(String disputeId);
+
   // ---- Coupons (backend: /coupons). Saving only: the app never applies a coupon to a price. ----
 
   /// Saves a code to the caller's list. Errors: NOT_FOUND (unknown), CONFLICT (already saved/expired/not started/used up).

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sabai_app/src/app.dart';
 import 'package:sabai_app/src/core/config/app_config.dart';
+import 'package:sabai_app/src/core/errors/api_error.dart';
 import 'package:sabai_app/src/data/models/community_models.dart';
 import 'package:sabai_app/src/data/models/staff_models.dart';
 import 'package:sabai_app/src/data/repositories/http_repository.dart';
@@ -323,5 +324,54 @@ void main() {
     final d = (await repo.staffDisputes(status: 'OPEN', reason: QueueDispute.partnerDeclined)).items.single;
     expect([d.isPartnerDeclined, d.bookingStatus, d.bookingTotal, d.partnerName], [true, 'PAID', '3000.00', 'ร้าน']);
     expect(seen, ['/portal/disputes?limit=20&offset=0&status=OPEN&reason=PARTNER_DECLINED']);
+  });
+
+  testWidgets('staff open a full refund for a booking the partner cannot serve; it goes to an approver', (tester) async {
+    tall(tester);
+    await pumpAndSignIn(tester, 'staff@example.com');
+    await openQueues(tester);
+    await tester.tap(find.byKey(const Key('tab-disputes')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ds-mock-qd-1-refund')), findsNothing, reason: 'not a partner decline');
+    await tester.tap(find.byKey(const Key('ds-mock-qd-pd-refund')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('declineRefundOk')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('declineRefundResult'))).data, 'ส่งคำขอคืนเงิน ฿5,400 ให้ผู้อนุมัติแล้ว');
+    expect(find.descendant(of: find.byKey(const Key('ds-mock-qd-pd-status')), matching: find.text(statusLabelTh('IN_REVIEW'))), findsOneWidget);
+  });
+
+  test('mock: only refund.initiate opens it, once, and only from an open partner decline', () async {
+    final staff = MockRepository();
+    await staff.login(email: 'staff@example.com', password: 'password123');
+    final r = await staff.openPartnerDeclineRefund('mock-qd-pd');
+    expect([r.id, r.amount], ['mock-pdr-1', '5400.00']);
+    expect(() => staff.openPartnerDeclineRefund('mock-qd-pd'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 409)));
+    expect(() => staff.openPartnerDeclineRefund('mock-qd-1'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 409)));
+    final officer = MockRepository();
+    await officer.login(email: 'refund@example.com', password: 'password123');
+    expect(() => officer.openPartnerDeclineRefund('mock-qd-pd'), throwsA(isA<ApiError>()));
+  });
+
+  test('HTTP: open partner-decline refund sends one Idempotency-Key per dispute', () async {
+    final seen = <String>[];
+    final repo = HttpRepository(
+      baseUrl: 'https://api.example.test',
+      mode: ApiMode.beta,
+      client: MockClient((req) async {
+        if (req.url.path == '/auth/login') {
+          return json(200, {'data': {'access_token': 'tok', 'token_type': 'Bearer', 'user': {'id': 'u', 'email': 'a@b.c', 'display_name': 'A'}}});
+        }
+        seen.add('${req.method} ${req.url.path} ${req.headers['Idempotency-Key']}');
+        return json(201, {'data': {'id': 'r1', 'status': 'UNDER_REVIEW', 'calculated_amount': '3000.00', 'currency': 'THB', 'method': 'ORIGINAL_METHOD'}});
+      }),
+    );
+    await repo.login(email: 'a@b.c', password: 'password1');
+    final a = await repo.openPartnerDeclineRefund('d1');
+    await repo.openPartnerDeclineRefund('d1'); // a retry
+    expect([a.id, a.amount], ['r1', '3000.00']);
+    expect(seen.length, 2);
+    expect(seen[0].startsWith('POST /portal/disputes/d1/refund app-pdr-d1-'), isTrue, reason: seen[0]);
+    expect(seen[1], seen[0], reason: 'same key on retry');
   });
 }

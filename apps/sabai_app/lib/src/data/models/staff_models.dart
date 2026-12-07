@@ -79,6 +79,10 @@ class QueueDispute {
 
   bool get isPartnerDeclined => reason == partnerDeclined;
 
+  /// Staff may open a full refund (design 0005): a PARTNER_DECLINED dispute still open, on a booking that is paid.
+  bool get canOpenPartnerDeclineRefund =>
+      isPartnerDeclined && (status == 'OPEN' || status == 'IN_REVIEW') && (bookingStatus == 'PAID' || bookingStatus == 'CONFIRMED');
+
   factory QueueDispute.fromJson(Map<String, dynamic> j) => QueueDispute(
         id: (j['id'] ?? '').toString(),
         bookingId: (j['booking_id'] ?? '').toString(),

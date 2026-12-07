@@ -188,6 +188,13 @@ class StaffQueuesController extends ChangeNotifier {
   Future<bool> changePartnerStatus(String id, String to, {String note = ''}) =>
       _act(() => _repo.changePartnerStatus(id: id, to: to, note: note.trim()), () => loadPartners());
 
+  /// Opens the full refund of a PARTNER_DECLINED dispute; [lastDeclineRefund] holds the refund for the confirmation.
+  ({String id, String amount})? lastDeclineRefund;
+
+  Future<bool> openPartnerDeclineRefund(String disputeId) => _act(() async {
+        lastDeclineRefund = await _repo.openPartnerDeclineRefund(disputeId);
+      }, () => loadDisputes());
+
   Future<bool> openDispute(String bookingId, String reason, {String description = ''}) =>
       _act(() => _repo.openDispute(bookingId: bookingId, reason: reason, description: description), () => loadDisputes());
 }

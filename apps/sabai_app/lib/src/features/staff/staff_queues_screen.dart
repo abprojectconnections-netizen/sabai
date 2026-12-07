@@ -280,9 +280,34 @@ class _DisputesTabState extends State<_DisputesTab> {
     });
   }
 
+  Future<void> _openRefund(QueueDispute d) async {
+    final c = context.read<StaffQueuesController>();
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('คืนเงินเต็มจำนวน ${d.bookingCode}?'),
+        content: Text('ยอด ${formatBaht(parseAmount(d.bookingTotal))} คืนเข้าช่องทางที่ลูกค้าจ่ายมา\n'
+            'คำขอนี้ต้องให้ผู้มีอำนาจอนุมัติก่อน และคุณจะอนุมัติเองไม่ได้ ลูกค้าจะได้รับแจ้งเมื่อคืนเงินสำเร็จ'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('ยกเลิก')),
+          FilledButton(key: const Key('declineRefundOk'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('ส่งให้อนุมัติ')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final done = await c.openPartnerDeclineRefund(d.id);
+    if (!mounted) return;
+    messenger.showSnackBar(SnackBar(
+      content: Text(done ? 'ส่งคำขอคืนเงิน ${formatBaht(parseAmount(c.lastDeclineRefund?.amount ?? d.bookingTotal))} ให้ผู้อนุมัติแล้ว' : (c.actionError ?? 'ทำรายการไม่สำเร็จ'),
+          key: const Key('declineRefundResult')),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.watch<StaffQueuesController>();
+    final canRefund = context.watch<AppState>().account.canInitiatePartnerDeclineRefund;
     return WorkQueueView<QueueDispute>(
       name: 'disputes',
       state: c.disputes,
@@ -330,6 +355,15 @@ class _DisputesTabState extends State<_DisputesTab> {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text('ลูกค้าชำระแล้วและยังไม่ได้คืนเงิน: ติดต่อลูกค้าเพื่อเลื่อนวัน หรือดำเนินการคืนเงินตามขั้นตอน',
                     key: Key('ds-${d.id}-hint'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+            if (canRefund && d.canOpenPartnerDeclineRefund)
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.tonal(
+                  key: Key('ds-${d.id}-refund'),
+                  onPressed: () => _openRefund(d),
+                  child: const Text('คืนเงินเต็มจำนวน'),
+                ),
               ),
             Text('เปิดโดย ${d.openedBy} · ${formatDate(d.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
             if (d.nextStatuses.isNotEmpty) ...[

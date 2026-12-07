@@ -247,6 +247,24 @@ paths:
         '200': { description: "data: { items: [{id, booking_id, booking_code, reason, description, status, opened_by_email, assigned_staff_id, resolution, created_at, next_statuses, booking_status, booking_total, currency, partner_name}], total, limit, offset }" }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /portal/disputes/{id}/refund:
+    post:
+      summary: "STAFF: open a full refund for a booking the partner cannot serve (needs refund.initiate)"
+      description: >-
+        Design 0005. Only from an OPEN/IN_REVIEW dispute with reason PARTNER_DECLINED on a PAID/CONFIRMED booking with no other
+        open refund. Amount = captured minus already refunded (the cancellation terms do not apply), original method only.
+        Always UNDER_REVIEW: an approver whose limit covers it decides via /portal/refunds/{id}/approve; the person who opened
+        it can never approve it. When the refund completes the dispute is RESOLVED and the customer is notified.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, maxLength: 100 } }
+      responses:
+        '201': { description: "data: { id, status: UNDER_REVIEW, calculated_amount, currency, method: ORIGINAL_METHOD }" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Not an open PARTNER_DECLINED dispute, booking not refundable, or a refund is already open" }
   /portal/partners:
     get:
       summary: "STAFF: partner applications and partners (needs partner.review)"

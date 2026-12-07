@@ -294,6 +294,17 @@ class HttpRepository implements AppRepository {
     );
   }
 
+  final Map<String, String> _declineRefundKeys = {};
+
+  @override
+  Future<({String id, String amount})> openPartnerDeclineRefund(String disputeId) async {
+    // one key per dispute, so a retry after a timeout returns the same refund instead of a 409
+    final key = _declineRefundKeys.putIfAbsent(disputeId, () => 'app-pdr-$disputeId-${_newId()}');
+    final r = await _request('/portal/disputes/${Uri.encodeComponent(disputeId)}/refund', method: 'POST', auth: true, headers: {'Idempotency-Key': key});
+    if (r is! Map<String, dynamic> || r['id'] is! String) throw const ApiError(code: 'BAD_RESPONSE', message: 'refund payload is invalid');
+    return (id: r['id'] as String, amount: (r['calculated_amount'] ?? '').toString());
+  }
+
   @override
   Future<RefundResult> requestRefund({
     required String bookingId,

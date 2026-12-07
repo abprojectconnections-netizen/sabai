@@ -150,6 +150,9 @@ class AccountInfo {
   /// refund.approve: pay out an approved refund again after a PSP failure (Refund Officer, Finance Manager, CFO).
   bool get canApproveRefunds => permissions.contains('refund.approve');
 
+  /// refund.initiate: open a full refund for a booking the partner cannot serve (STAFF, BOOKING_OFFICER). Never approves.
+  bool get canInitiatePartnerDeclineRefund => permissions.contains('refund.initiate');
+
   bool get canViewOpsAlerts => canReadAudit || permissions.contains('refund.approve') || permissions.contains('settlement.review');
 
   /// booking.manage / support.manage / partner.review: the staff work queues (a role may hold only some of them).

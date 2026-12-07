@@ -459,6 +459,9 @@ func (s *Service) complete(ctx context.Context, tx *sql.Tx, refundID, paymentID,
 			}
 		}
 	}
+	if err := settleDispute(ctx, tx, refundID, amount, now); err != nil {
+		return err
+	}
 	if err := faudit.Append(ctx, tx, faudit.Entry{ActorType: "SYSTEM", EntityType: "refund_request", EntityID: refundID, Action: "refund.completed",
 		Changes: map[string]any{"amount": amount.String(), "destination": method, "attempt": attempt}, ReferenceID: key}); err != nil {
 		return err
