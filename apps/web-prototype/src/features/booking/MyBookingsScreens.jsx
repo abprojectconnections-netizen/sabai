@@ -156,7 +156,7 @@ export function CancelBookingScreen({ booking, reason, setReason, onBack, onConf
         <div style={{ borderRadius: 16, background: 'var(--pine-pale)', padding: 16 }}>
           <p style={{ fontSize: 12, color: 'var(--ink-soft)' }}>ประมาณการเงินคืน (ยอดจริงคำนวณโดยระบบ)</p>
           <p className="font-display" style={{ fontSize: 24, fontWeight: 700, color: 'var(--pine)', margin: '4px 0' }}>฿{refund.toLocaleString()}</p>
-          <p style={{ fontSize: 11.5, color: 'var(--ink-soft)', lineHeight: 1.5 }}>ยอดเงินคืนจริงคำนวณตามเงื่อนไขของการจองและอาจต้องรอการอนุมัติ เงินจะคืนไปยังช่องทางที่ชำระเงิน เว้นแต่คุณเลือกรับเป็นเครดิต Sabai Wallet ด้วยความยินยอมของคุณเอง</p>
+          <p style={{ fontSize: 11.5, color: 'var(--ink-soft)', lineHeight: 1.5 }}>ยอดเงินคืนจริงคำนวณตามเงื่อนไขของการจองและอาจต้องรอการอนุมัติ เงินจะคืนไปยังช่องทางที่ชำระเงินเดิมเท่านั้น</p>
         </div>
       </div>
       <div style={{ padding: '14px 20px', borderTop: '1px solid var(--border)', flexShrink: 0 }}>

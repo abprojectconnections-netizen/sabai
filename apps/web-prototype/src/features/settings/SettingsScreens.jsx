@@ -74,7 +74,7 @@ export function SettingsScreen({ settings, onChange, onChangePassword, onDeleteA
         <div role="dialog" aria-modal="true" aria-label="ยืนยันการลบบัญชี" style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 28, zIndex: 40 }}>
           <div style={{ background: 'var(--surface)', borderRadius: 20, padding: 22, width: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <p className="font-display" style={{ fontSize: 17, fontWeight: 600 }}>ลบบัญชีถาวร?</p>
-            <p style={{ fontSize: 12.5, color: 'var(--ink-soft)', lineHeight: 1.6 }}>ข้อมูลทริป การจอง คูปอง และยอด Sabai Wallet จะถูกลบและกู้คืนไม่ได้</p>
+            <p style={{ fontSize: 12.5, color: 'var(--ink-soft)', lineHeight: 1.6 }}>ข้อมูลทริป การจอง และคูปอง จะถูกลบและกู้คืนไม่ได้</p>
             <div style={{ display: 'flex', gap: 10 }}>
               <div style={{ flex: 1 }}><SecondaryButton onClick={() => setConfirmDelete(false)}>ยกเลิก</SecondaryButton></div>
               <button onClick={onDeleteAccount} style={{ flex: 1, padding: 15, borderRadius: 16, border: 'none', background: 'var(--danger)', color: '#fff', fontWeight: 700, fontSize: 15, cursor: 'pointer' }}>ลบบัญชี</button>
