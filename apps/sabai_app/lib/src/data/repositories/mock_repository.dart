@@ -232,19 +232,12 @@ class MockRepository implements AppRepository {
     final i = _bookings.indexWhere((b) => b.id == bookingId);
     if (i < 0) throw const ApiError(code: 'NOT_FOUND', message: 'booking');
     final b = _bookings[i];
-    _bookings[i] = Booking(
-        id: b.id,
-        code: b.code,
-        title: b.title,
-        amount: b.amount,
-        status: BookingStatus.refunded,
-        serverStatus: 'REFUNDED',
-        date: b.date);
+    // Owner decision 2026-12-07: no automatic approval; every refund waits for a person.
     return RefundResult(
         id: 'mock-refund-$bookingId',
-        status: 'COMPLETED',
+        status: 'UNDER_REVIEW',
         calculatedAmount: b.amount,
-        autoApproved: true);
+        autoApproved: false);
   }
 
   // ---- Trips (in memory) ----

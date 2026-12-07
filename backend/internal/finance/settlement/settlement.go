@@ -1,4 +1,4 @@
-// Package settlement builds partner settlement batches (commission calculation, weekly Tuesday cycle with a reconciliation window),
+// Package settlement builds partner settlement batches (commission calculation, monthly by default per contract with a reconciliation window),
 // enforces maker/checker approval, and pays out through the provider exactly once.
 package settlement
 
@@ -27,6 +27,7 @@ var (
 	ErrNoAccount = errors.New("partner has no verified bank account")
 	ErrNoPolicy  = errors.New("no active commission policy")
 	ErrNegative  = errors.New("refund reversals exceed the sales in this batch; the reversals stay pending for a later period")
+	ErrPeriod    = errors.New("this partner is settled monthly: the period must be one whole calendar month")
 )
 
 type Service struct {
@@ -55,8 +56,15 @@ func (s *Service) Build(ctx context.Context, actorID, partnerID string, from, to
 	}
 	defer tx.Rollback()
 	var recon int
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT reconciliation_days FROM partner_contracts WHERE partner_id = ? AND status = 'ACTIVE' ORDER BY version DESC LIMIT 1), 7)`, partnerID).Scan(&recon); err != nil {
+	var frequency string
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT reconciliation_days FROM partner_contracts WHERE partner_id = ? AND status = 'ACTIVE' ORDER BY version DESC LIMIT 1), 7),
+		COALESCE((SELECT settlement_frequency FROM partner_contracts WHERE partner_id = ? AND status = 'ACTIVE' ORDER BY version DESC LIMIT 1), '')`, partnerID, partnerID).Scan(&recon, &frequency); err != nil {
 		return Batch{}, err
+	}
+	// Owner decision 2026-12-07: partners are paid once a month. A partner whose active contract says MONTHLY (the default
+	// for contracts) is settled per whole calendar month. Without a contract no cadence is enforced (staff choose the period).
+	if frequency == "MONTHLY" && !wholeMonth(from, to) {
+		return Batch{}, ErrPeriod
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT b.id, s.base_total, p.id FROM bookings b
 		JOIN booking_price_snapshots s ON s.id = b.price_snapshot_id
@@ -105,7 +113,7 @@ func (s *Service) Build(ctx context.Context, actorID, partnerID string, from, to
 	var gross, comm money.Amount
 	used := map[string]int{} // policy id -> version, for the audit record
 	for _, c := range cands {
-		pol, err := resolvePolicy(ctx, tx, partnerID, c.booking, now)
+		pol, err := resolvePolicy(ctx, tx, partnerID, c.booking)
 		if err != nil {
 			return Batch{}, err
 		}
@@ -348,7 +356,15 @@ type policy struct {
 // resolvePolicy picks the commission policy for one booking: a PARTNER policy beats a CATEGORY policy, which beats the DEFAULT.
 // A booking's category is the category of its items when they all share one; a mixed-category booking only matches PARTNER or DEFAULT.
 // Both the order and the mixed-category rule are DEFAULTS that Finance must confirm. Within a scope the highest active version wins.
-func resolvePolicy(ctx context.Context, tx *sql.Tx, partnerID, bookingID string, now time.Time) (policy, error) {
+// resolvePolicy picks the commission policy that was in force when the booking was paid (owner decision 2026-12-07:
+// a rate change applies to bookings paid after it, never to sales already made), falling back to its creation time.
+func resolvePolicy(ctx context.Context, tx *sql.Tx, partnerID, bookingID string) (policy, error) {
+	// formatted by MySQL so the comparison below does not depend on the driver's parseTime setting
+	var now string
+	if err := tx.QueryRowContext(ctx, `SELECT DATE_FORMAT(COALESCE((SELECT MIN(p.succeeded_at) FROM payments p WHERE p.booking_id = b.id AND p.status = 'SUCCEEDED'), b.created_at), '%Y-%m-%d %H:%i:%s.%f')
+		FROM bookings b WHERE b.id = ?`, bookingID).Scan(&now); err != nil {
+		return policy{}, err
+	}
 	var category sql.NullString
 	if err := tx.QueryRowContext(ctx, `SELECT CASE WHEN COUNT(DISTINCT sp.category) = 1 THEN MIN(sp.category) END
 		FROM booking_items bi JOIN inventory_items i ON i.id = bi.reference_id JOIN supplier_products sp ON sp.id = i.supplier_product_id
@@ -365,4 +381,9 @@ func resolvePolicy(ctx context.Context, tx *sql.Tx, partnerID, bookingID string,
 		return policy{}, ErrNoPolicy
 	}
 	return p, err
+}
+
+// wholeMonth: from is the 1st and to the last day of the same calendar month.
+func wholeMonth(from, to time.Time) bool {
+	return from.Day() == 1 && from.Year() == to.Year() && from.Month() == to.Month() && to.AddDate(0, 0, 1).Month() != to.Month()
 }

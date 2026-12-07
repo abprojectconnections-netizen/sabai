@@ -113,6 +113,7 @@ func refundEventJSON(refundID, status, typ string, satang string) []byte {
 }
 
 func TestStripePendingRefundIsBookedOnlyWhenTheWebhookSaysSucceeded(t *testing.T) {
+	allowAutoRefundsUpTo(t, "3000.00")
 	e := newStripeEnv(t)
 	i := newInventory(t, 10, "1000.00")
 	u := newUser(t)
@@ -175,6 +176,7 @@ func TestStripePendingRefundIsBookedOnlyWhenTheWebhookSaysSucceeded(t *testing.T
 }
 
 func TestStripeFailedRefundCanBeRetriedByStaffWithANewAttempt(t *testing.T) {
+	allowAutoRefundsUpTo(t, "3000.00")
 	e := newStripeEnv(t)
 	i := newInventory(t, 10, "1000.00")
 	u := newUser(t)
@@ -232,6 +234,7 @@ func TestStripeFailedRefundCanBeRetriedByStaffWithANewAttempt(t *testing.T) {
 }
 
 func TestStaffRetryIsAuditedWithThePersonAndNeverForTheirOwnBooking(t *testing.T) {
+	allowAutoRefundsUpTo(t, "3000.00")
 	e := newStripeEnv(t)
 	// an officer who is also the customer of this booking
 	insider := newUser(t, "REFUND_OFFICER")

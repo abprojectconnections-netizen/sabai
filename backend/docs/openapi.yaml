@@ -1066,7 +1066,7 @@ paths:
             schema: { $ref: '#/components/schemas/BuildSettlementRequest' }
       responses:
         '201': { description: "Batch in CALCULATED state (id, items, gross, commission, net). Completed refunds of already-settled bookings appear as negative REFUND_REVERSAL items." }
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '400': { description: "Invalid input, or the partner's active contract is MONTHLY and the period is not one whole calendar month (owner decision 2026-12-07)" }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: "Batch already exists, nothing to settle, no commission policy, or refund reversals exceed the batch's sales (they stay pending)" }
         '503': { $ref: '#/components/responses/FinancialDisabled' }

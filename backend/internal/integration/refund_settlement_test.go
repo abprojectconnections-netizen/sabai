@@ -43,7 +43,36 @@ func col(t *testing.T, q string, args ...any) string {
 	return s
 }
 
+// allowAutoRefundsUpTo switches the automatic-approval mechanism on for one test. Production has it off (owner decision
+// 2026-12-07: AUTO tier = 0, every refund needs a person); the mechanism itself stays tested. Tests run one at a time.
+func allowAutoRefundsUpTo(t *testing.T, amount string) {
+	t.Helper()
+	var version int
+	var prev *string
+	if err := db.QueryRow("SELECT version, max_amount FROM approval_limits WHERE role_code = 'AUTO' AND currency_code = 'THB' ORDER BY version DESC LIMIT 1").Scan(&version, &prev); err != nil {
+		t.Fatal(err)
+	}
+	ins := "INSERT INTO approval_limits (id, created_at, role_code, max_amount, currency_code, effective_from, version, status) VALUES (UUID(), UTC_TIMESTAMP(6), 'AUTO', ?, 'THB', UTC_TIMESTAMP(6), ?, 'APPROVED')"
+	mustOK(t, "auto limit for this test", ins, amount, version+1)
+	t.Cleanup(func() { mustOK(t, "restore the auto limit", ins, prev, version+2) })
+}
+
+func TestEveryRefundNeedsAPersonByDefault(t *testing.T) {
+	// owner decision 2026-12-07: no automatic approval, even for a small refund inside the free window
+	i := newInventory(t, 10, "1000.00")
+	u := newUser(t)
+	bid, _ := paid(t, i, u, 1, "")
+	r := refundReq(t, u, bid, "ORIGINAL_METHOD")
+	if r.Status != 201 || r.data()["status"] != "UNDER_REVIEW" || r.data()["auto_approved"] != false || r.data()["calculated_amount"] != "1000.00" {
+		t.Fatalf("a 1,000 refund in the free window must wait for a person: %d %v", r.Status, r.Body)
+	}
+	if col(t, "SELECT refunded_amount FROM payments WHERE booking_id = ?", bid) != "0.00" {
+		t.Fatal("nothing may be paid back before a person approves")
+	}
+}
+
 func TestSmallRefundInsideTheFreeWindowIsAutomatic(t *testing.T) {
+	allowAutoRefundsUpTo(t, "3000.00")
 	i := newInventory(t, 10, "1000.00")
 	u := newUser(t)
 	bid, _ := paid(t, i, u, 2, "")
@@ -83,6 +112,7 @@ func TestRefundAfterTheFreeWindowDueNothing(t *testing.T) {
 }
 
 func TestRefundApprovalMatrixAndSeparationOfDuties(t *testing.T) {
+	allowAutoRefundsUpTo(t, "3000.00")
 	i := newInventory(t, 50, "1000.00")
 	officer, manager, cfo, cfo2 := newUser(t, "REFUND_OFFICER"), newUser(t, "FINANCE_MANAGER"), newUser(t, "CFO_CEO"), newUser(t, "CFO_CEO")
 	approve := func(who user, id string) resp {
@@ -164,6 +194,7 @@ func TestRefundApprovalMatrixAndSeparationOfDuties(t *testing.T) {
 }
 
 func TestConcurrentRefundRequestsAndExecutionsPayOnce(t *testing.T) {
+	allowAutoRefundsUpTo(t, "5000.00")
 	i := newInventory(t, 20, "1000.00")
 	u := newUser(t)
 	bid, _ := paid(t, i, u, 4, "")
@@ -208,6 +239,7 @@ func TestConcurrentRefundRequestsAndExecutionsPayOnce(t *testing.T) {
 }
 
 func TestWalletRefundNeedsLegallyApprovedConsentAndPostsAnAppendOnlyLedger(t *testing.T) {
+	allowAutoRefundsUpTo(t, "3000.00")
 	i := newInventory(t, 10, "1000.00")
 	u := newUser(t)
 	bid, _ := paid(t, i, u, 2, "")
@@ -267,6 +299,9 @@ func TestSettlementCommissionApprovalAndPayout(t *testing.T) {
 	}
 	mustOK(t, "service ended 2 days ago: inside the 7-day reconciliation window", "UPDATE booking_items SET service_date = DATE_SUB(CURDATE(), INTERVAL 2 DAY) WHERE booking_id = ?", notYet)
 	mustOK(t, "one booking was refunded", "UPDATE payments SET refunded_amount = 10000.00 WHERE booking_id = ?", refunded)
+	for _, b := range []string{plain, withPartnerDiscount, withPlatformDiscount} {
+		mustOK(t, "paid before the 2026-12-07 switch: the 5% in force at payment applies", "UPDATE payments SET succeeded_at = '2026-12-01 03:00:00' WHERE booking_id = ?", b)
+	}
 
 	maker, checker, other := newUser(t, "FINANCE_MANAGER"), newUser(t, "FINANCE_MANAGER"), newUser(t, "FINANCE_MANAGER")
 	from, to := time.Now().UTC().AddDate(0, 0, -40).Format("2006-01-02"), time.Now().UTC().Format("2006-01-02")
@@ -347,6 +382,7 @@ func TestRefundAfterSettlementIsReversedInTheNextBatch(t *testing.T) {
 	other, _ := paid(t, i, u, 1, "") // keeps the first batch positive and the second one non-empty
 	for _, id := range []string{b, other} {
 		mustOK(t, "service long ago", "UPDATE booking_items SET service_date = DATE_SUB(CURDATE(), INTERVAL 30 DAY) WHERE booking_id = ?", id)
+		mustOK(t, "paid under the 5% policy", "UPDATE payments SET succeeded_at = '2026-12-01 03:00:00' WHERE booking_id = ?", id)
 	}
 	maker := newUser(t, "FINANCE_MANAGER")
 	day := func(n int) string { return time.Now().UTC().AddDate(0, 0, n).Format("2006-01-02") }
@@ -374,8 +410,9 @@ func TestRefundAfterSettlementIsReversedInTheNextBatch(t *testing.T) {
 	c, _ := paid(t, i, u, 1, "")
 	mustOK(t, "service long ago", "UPDATE booking_items SET service_date = DATE_SUB(CURDATE(), INTERVAL 10 DAY) WHERE booking_id = ?", c)
 	second := build(day(-19), day(0))
-	// c: gross 10,000, commission 500; reversal: gross -5,000, commission -250 -> gross 5,000, commission 250, net 4,750
-	if second.Status != 201 || second.data()["items"] != float64(2) || second.data()["gross"] != "5000.00" || second.data()["commission"] != "250.00" || second.data()["net"] != "4750.00" {
+	// c (paid after the switch): gross 10,000, commission 1,000 at 10%; reversal of b at b's original 5%: gross -5,000,
+	// commission -250 -> gross 5,000, commission 750, net 4,250
+	if second.Status != 201 || second.data()["items"] != float64(2) || second.data()["gross"] != "5000.00" || second.data()["commission"] != "750.00" || second.data()["net"] != "4250.00" {
 		t.Fatalf("second batch with a reversal: %v", second.Body)
 	}
 	if col(t, "SELECT COUNT(*) FROM partner_settlement_items WHERE batch_id = ? AND kind = 'REFUND_REVERSAL' AND gross_amount = -5000.00 AND commission_amount = -250.00 AND net_amount = -4750.00", second.data()["id"].(string)) != "1" {
@@ -388,7 +425,7 @@ func TestRefundAfterSettlementIsReversedInTheNextBatch(t *testing.T) {
 	d, _ := paid(t, i, u, 1, "")
 	mustOK(t, "service long ago", "UPDATE booking_items SET service_date = DATE_SUB(CURDATE(), INTERVAL 9 DAY) WHERE booking_id = ?", d)
 	third := call(t, "POST", "/api/v1/portal/settlements/build", maker.Token, map[string]string{"partner_id": i.partner, "period_from": day(-19), "period_to": day(1)})
-	if third.Status != 201 || third.data()["items"] != float64(1) || third.data()["net"] != "9500.00" {
+	if third.Status != 201 || third.data()["items"] != float64(1) || third.data()["net"] != "9000.00" {
 		t.Fatalf("the refund must not be reversed twice: %v", third.Body)
 	}
 }
@@ -438,9 +475,9 @@ func TestCommissionPolicyPrecedenceIsPartnerThenCategoryThenDefault(t *testing.T
 			t.Fatalf("commission want %s: %d %v", expectCommission, r.Status, r.Body)
 		}
 	}
-	// default: the seeded 5% applies to a category nobody has a policy for
+	// default: the 10% decided on 2026-12-07 applies to a category nobody has a policy for
 	plain := newInventory(t, 3, "10000.00")
-	settle(plain, "500.00")
+	settle(plain, "1000.00")
 	// category policy beats the default
 	cat := newInventory(t, 3, "10000.00")
 	mustOK(t, "category", "UPDATE supplier_products sp JOIN inventory_items i ON i.supplier_product_id = sp.id SET sp.category = 'TRANSPORT' WHERE i.id = ?", cat.item)

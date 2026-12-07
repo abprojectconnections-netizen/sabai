@@ -51,7 +51,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     final r = await state.requestRefund(b);
     messenger.showSnackBar(SnackBar(
       content: Text(r != null
-          ? 'ส่งคำขอแล้ว ยอดคืน ${formatBaht(r.calculatedAmount)}'
+          ? 'ส่งคำขอแล้ว ยอดคืน ${formatBaht(r.calculatedAmount)}${r.status == 'UNDER_REVIEW' ? ' รอเจ้าหน้าที่อนุมัติ คืนเข้าช่องทางที่ชำระ' : ''}'
           : (state.error ?? 'ทำรายการไม่สำเร็จ')),
     ));
   }

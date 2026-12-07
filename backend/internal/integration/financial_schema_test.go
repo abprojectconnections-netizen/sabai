@@ -53,8 +53,12 @@ func newFixture(t *testing.T) fixture {
 
 func TestSeededConfigurationIsDataNotCode(t *testing.T) {
 	var rate string
-	if err := db.QueryRow("SELECT rate FROM commission_policies WHERE scope='DEFAULT' AND status='ACTIVE'").Scan(&rate); err != nil || rate != "0.050000" {
-		t.Fatalf("the 5%% default commission must be a seeded policy row, got %q (%v)", rate, err)
+	// owner decision 2026-12-07: 10% for bookings paid from 2026-12-07 (Bangkok); the 5% version stays for earlier sales
+	if err := db.QueryRow("SELECT rate FROM commission_policies WHERE scope='DEFAULT' AND status='ACTIVE' AND effective_to IS NULL").Scan(&rate); err != nil || rate != "0.100000" {
+		t.Fatalf("the 10%% default commission must be a seeded policy row, got %q (%v)", rate, err)
+	}
+	if err := db.QueryRow("SELECT CONCAT(rate, '|', DATE_FORMAT(effective_to, '%Y-%m-%d %H:%i')) FROM commission_policies WHERE scope='DEFAULT' AND policy_version = 1").Scan(&rate); err != nil || rate != "0.050000|2026-12-06 17:00" {
+		t.Fatalf("the 5%% version must end when 10%% starts, got %q (%v)", rate, err)
 	}
 	mustFail(t, "editing a commission rate in place", "versioned", "UPDATE commission_policies SET rate = 0.5")
 	mustFail(t, "deleting a policy", "cannot be deleted", "DELETE FROM commission_policies")
