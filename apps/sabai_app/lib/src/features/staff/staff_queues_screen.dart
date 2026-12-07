@@ -356,6 +356,11 @@ class _DisputesTabState extends State<_DisputesTab> {
                 child: Text('ลูกค้าชำระแล้วและยังไม่ได้คืนเงิน: ติดต่อลูกค้าเพื่อเลื่อนวัน หรือดำเนินการคืนเงินตามขั้นตอน',
                     key: Key('ds-${d.id}-hint'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ),
+            if (d.isPartnerDeclined && d.hasOpenRefund)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('ส่งคำขอคืนเงินเต็มจำนวนแล้ว: ${statusLabelTh(d.refundStatus)}', key: Key('ds-${d.id}-refund-status')),
+              ),
             if (canRefund && d.canOpenPartnerDeclineRefund)
               Align(
                 alignment: Alignment.centerRight,

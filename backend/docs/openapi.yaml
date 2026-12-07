@@ -244,7 +244,7 @@ paths:
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:
-        '200': { description: "data: { items: [{id, booking_id, booking_code, reason, description, status, opened_by_email, assigned_staff_id, resolution, created_at, next_statuses, booking_status, booking_total, currency, partner_name}], total, limit, offset }" }
+        '200': { description: "data: { items: [{id, booking_id, booking_code, reason, description, status, opened_by_email, assigned_staff_id, resolution, created_at, next_statuses, booking_status, booking_total, currency, partner_name, refund_status}], total, limit, offset }. refund_status: newest refund opened from the dispute, empty if none" }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /portal/disputes/{id}/refund:

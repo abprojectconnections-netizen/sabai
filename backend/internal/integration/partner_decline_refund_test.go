@@ -53,6 +53,9 @@ func TestFullRefundWhenThePartnerCannotServe(t *testing.T) {
 	if st := col(t, "SELECT status FROM disputes WHERE id = ?", disputeID); st != "IN_REVIEW" {
 		t.Errorf("dispute = %s, want IN_REVIEW", st)
 	}
+	if got := disputeRefundStatus(t, staff, disputeID); got != "UNDER_REVIEW" {
+		t.Errorf("queue refund_status = %q, want UNDER_REVIEW", got)
+	}
 	// a second one while this is open
 	if r := idem(t, "POST", open, officer.Token, "pd-"+uuid.NewString(), nil); r.Status != 409 {
 		t.Errorf("second refund while one is open = %d, want 409", r.Status)
@@ -78,6 +81,9 @@ func TestFullRefundWhenThePartnerCannotServe(t *testing.T) {
 	}
 	if st := col(t, "SELECT status FROM disputes WHERE id = ?", disputeID); st != "IN_REVIEW" {
 		t.Errorf("dispute after rejection = %s, want still open (IN_REVIEW)", st)
+	}
+	if got := disputeRefundStatus(t, staff, disputeID); got != "REJECTED" {
+		t.Errorf("queue refund_status after rejection = %q, want REJECTED", got)
 	}
 	r = idem(t, "POST", open, both.Token, "pd-"+uuid.NewString(), nil)
 	if r.Status != 201 {
@@ -121,4 +127,16 @@ func TestPartnerDeclineRefundOnlyFromPartnerDeclinedDisputes(t *testing.T) {
 	if r := idem(t, "POST", "/api/v1/portal/disputes/"+uuid.NewString()+"/refund", staff.Token, "pd-"+uuid.NewString(), nil); r.Status != 404 {
 		t.Errorf("unknown dispute = %d, want 404", r.Status)
 	}
+}
+
+func disputeRefundStatus(t *testing.T, staff user, disputeID string) any {
+	t.Helper()
+	items, _ := call(t, "GET", "/api/v1/portal/disputes?reason=PARTNER_DECLINED&limit=100", staff.Token, nil).data()["items"].([]any)
+	for _, it := range items {
+		if m := it.(map[string]any); m["id"] == disputeID {
+			return m["refund_status"]
+		}
+	}
+	t.Fatalf("dispute %s not in the queue", disputeID)
+	return nil
 }

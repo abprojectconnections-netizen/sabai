@@ -59,6 +59,7 @@ class QueueDispute {
     this.bookingStatus = '',
     this.bookingTotal = '',
     this.partnerName = '',
+    this.refundStatus = '',
   });
 
   /// A partner said it cannot serve the booking (opened from the partner portal).
@@ -77,11 +78,22 @@ class QueueDispute {
   final String bookingTotal;
   final String partnerName;
 
+  /// Newest refund opened from this dispute ('' if none).
+  final String refundStatus;
+
+  static const _openRefund = {'REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'PROCESSING'};
+
+  /// A refund opened from this dispute is waiting for an approver or the payment provider.
+  bool get hasOpenRefund => _openRefund.contains(refundStatus);
+
   bool get isPartnerDeclined => reason == partnerDeclined;
 
   /// Staff may open a full refund (design 0005): a PARTNER_DECLINED dispute still open, on a booking that is paid.
   bool get canOpenPartnerDeclineRefund =>
-      isPartnerDeclined && (status == 'OPEN' || status == 'IN_REVIEW') && (bookingStatus == 'PAID' || bookingStatus == 'CONFIRMED');
+      isPartnerDeclined &&
+      !hasOpenRefund &&
+      (status == 'OPEN' || status == 'IN_REVIEW') &&
+      (bookingStatus == 'PAID' || bookingStatus == 'CONFIRMED');
 
   factory QueueDispute.fromJson(Map<String, dynamic> j) => QueueDispute(
         id: (j['id'] ?? '').toString(),
@@ -96,6 +108,7 @@ class QueueDispute {
         bookingStatus: (j['booking_status'] ?? '').toString(),
         bookingTotal: (j['booking_total'] ?? '').toString(),
         partnerName: (j['partner_name'] ?? '').toString(),
+        refundStatus: (j['refund_status'] ?? '').toString(),
       );
 }
 

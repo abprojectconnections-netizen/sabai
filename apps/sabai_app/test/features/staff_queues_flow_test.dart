@@ -339,6 +339,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('declineRefundResult'))).data, 'ส่งคำขอคืนเงิน ฿5,400 ให้ผู้อนุมัติแล้ว');
     expect(find.descendant(of: find.byKey(const Key('ds-mock-qd-pd-status')), matching: find.text(statusLabelTh('IN_REVIEW'))), findsOneWidget);
+    expect(find.byKey(const Key('ds-mock-qd-pd-refund')), findsNothing, reason: 'hidden while the refund waits');
+    expect(find.byKey(const Key('ds-mock-qd-pd-refund-status')), findsOneWidget);
   });
 
   test('mock: only refund.initiate opens it, once, and only from an open partner decline', () async {
@@ -373,5 +375,7 @@ void main() {
     expect(seen.length, 2);
     expect(seen[0].startsWith('POST /portal/disputes/d1/refund app-pdr-d1-'), isTrue, reason: seen[0]);
     expect(seen[1], seen[0], reason: 'same key on retry');
+    expect(QueueDispute.fromJson({'id': 'x', 'reason': 'PARTNER_DECLINED', 'status': 'IN_REVIEW', 'booking_status': 'PAID', 'refund_status': 'UNDER_REVIEW'}).canOpenPartnerDeclineRefund, isFalse);
+    expect(QueueDispute.fromJson({'id': 'x', 'reason': 'PARTNER_DECLINED', 'status': 'IN_REVIEW', 'booking_status': 'PAID', 'refund_status': 'REJECTED'}).canOpenPartnerDeclineRefund, isTrue);
   });
 }
