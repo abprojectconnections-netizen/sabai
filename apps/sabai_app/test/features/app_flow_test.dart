@@ -52,4 +52,34 @@ void main() {
     final button = tester.widget<FilledButton>(find.byKey(const Key('bookButton')));
     expect(button.onPressed, isNull);
   });
+
+  testWidgets('registration checks the same limits as the server', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(SabaiApp(
+      config: AppConfig.parse(const {}),
+      repository: MockRepository(),
+      prefs: await SharedPreferences.getInstance(),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ล้านนา วิว รีสอร์ท'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bookButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ยังไม่มีบัญชี? สมัครสมาชิก'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('nameField')), 'ช' * 101);
+    await tester.enterText(find.byKey(const Key('emailField')), 'a b@example.com');
+    await tester.enterText(find.byKey(const Key('passwordField')), 'ก' * 25); // 75 bytes
+    await tester.tap(find.byKey(const Key('submitButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('ชื่อยาวได้ไม่เกิน 100 ตัวอักษร'), findsOneWidget);
+    expect(find.text('อีเมลไม่ถูกต้อง'), findsOneWidget);
+    expect(find.textContaining('รหัสผ่านยาวเกินไป'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('passwordField')), 'ก' * 24); // 72 bytes: allowed
+    await tester.tap(find.byKey(const Key('submitButton')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('รหัสผ่านยาวเกินไป'), findsNothing);
+  });
 }

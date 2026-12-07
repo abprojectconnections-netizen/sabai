@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -74,7 +76,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 key: const Key('nameField'),
                 controller: _name,
                 decoration: const InputDecoration(labelText: 'ชื่อที่แสดง'),
-                validator: (v) => (v ?? '').trim().isEmpty ? 'กรุณากรอกชื่อ' : null,
+                validator: (v) => (v ?? '').trim().isEmpty
+                    ? 'กรุณากรอกชื่อ'
+                    : (v ?? '').trim().runes.length > 100
+                        ? 'ชื่อยาวได้ไม่เกิน 100 ตัวอักษร'
+                        : null,
               ),
               const SizedBox(height: 12),
             ],
@@ -83,7 +89,10 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _email,
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(labelText: 'อีเมล'),
-              validator: (v) => (v ?? '').contains('@') ? null : 'อีเมลไม่ถูกต้อง',
+              validator: (v) {
+                final e = (v ?? '').trim();
+                return e.contains('@') && e.length <= 254 && !e.contains(RegExp(r'\s')) ? null : 'อีเมลไม่ถูกต้อง';
+              },
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -91,7 +100,12 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _password,
               obscureText: true,
               decoration: const InputDecoration(labelText: 'รหัสผ่าน'),
-              validator: (v) => (v ?? '').length >= 8 ? null : 'รหัสผ่านอย่างน้อย 8 ตัวอักษร',
+              // Same limits as the server: at least 8 characters and, for a new password, at most 72 bytes (bcrypt).
+              validator: (v) => (v ?? '').length < 8
+                  ? 'รหัสผ่านอย่างน้อย 8 ตัวอักษร'
+                  : _register && utf8.encode(v!).length > 72
+                      ? 'รหัสผ่านยาวเกินไป (ภาษาอังกฤษไม่เกิน 72 ตัว หรือภาษาไทยไม่เกิน 24 ตัว)'
+                      : null,
             ),
             if (state.error != null) ...[
               const SizedBox(height: 12),

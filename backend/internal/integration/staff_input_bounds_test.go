@@ -82,3 +82,29 @@ func TestBookingReviewsAreFirstHand(t *testing.T) {
 		t.Errorf("reviews on the booking = %s, want 1 (only the owner's)", n)
 	}
 }
+
+func TestRegistrationInputsAreBoundedAndTrimmed(t *testing.T) {
+	email := "trim-" + uuid.NewString()[:8] + "@example.com"
+	for name, body := range map[string]map[string]string{
+		"73-byte password":       {"email": "x" + email, "password": strings.Repeat("p", 73)},
+		"25 Thai chars password": {"email": "x" + email, "password": strings.Repeat("ก", 25)},
+		"101-char display name":  {"email": "x" + email, "password": "password-123", "display_name": strings.Repeat("ช", 101)},
+		"255-char email":         {"email": strings.Repeat("a", 243) + "@example.com", "password": "password-123"},
+	} {
+		if r := call(t, "POST", "/api/v1/auth/register", "", body); r.Status != 400 {
+			t.Errorf("%s = %d, want 400", name, r.Status)
+		}
+	}
+	if n := col(t, "SELECT COUNT(*) FROM users WHERE email = ?", "x"+email); n != "0" {
+		t.Fatalf("a refused registration created %s users", n)
+	}
+	if r := call(t, "POST", "/api/v1/auth/register", "", map[string]string{"email": "  " + email + " ", "password": strings.Repeat("ก", 24), "display_name": " ทดสอบ "}); r.Status != 201 {
+		t.Fatalf("72-byte Thai password = %d %v", r.Status, r.Body)
+	}
+	if got := col(t, "SELECT email FROM users WHERE email = ?", email); got != email {
+		t.Errorf("stored email = %q, want trimmed", got)
+	}
+	if r := call(t, "POST", "/api/v1/auth/login", "", map[string]string{"email": " " + email, "password": strings.Repeat("ก", 24)}); r.Status != 200 {
+		t.Errorf("login with surrounding spaces = %d, want 200", r.Status)
+	}
+}
