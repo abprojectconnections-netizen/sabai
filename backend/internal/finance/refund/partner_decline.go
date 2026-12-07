@@ -7,6 +7,7 @@ package refund
 //	C  never auto-approved: always UNDER_REVIEW, then the usual Decide with approval_limits
 //	D  ORIGINAL_METHOD only: wallet credit needs the customer's own consent
 //	E  no partner penalty: the partner is not paid (or the existing reversal runs if already settled)
+//	   (follow-up, 2026-12-07: the released seats are not put back on sale; the partner reopens the day itself)
 //	F  the customer is told when the money has gone back (complete), never before
 //	G  a rejected refund leaves the dispute open; staff may open another one
 
@@ -124,6 +125,21 @@ func settleDispute(ctx context.Context, tx *sql.Tx, refundID string, amount mone
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE disputes SET status = 'RESOLVED', resolution = ?, resolved_at = ?, updated_at = ? WHERE id = ? AND status IN ('OPEN','IN_REVIEW')`,
 		"Full refund "+amount.String()+" THB completed (refund "+refundID+")", now, now, disputeID.String); err != nil {
+		return err
+	}
+	// The partner said it cannot serve this booking, so the seats the refund just released are not put back on sale:
+	// (complete has just marked the booking's holds RELEASED) remaining sales for those days are closed (quantity_total = quantity_sold; other customers' bookings are kept).
+	// The partner reopens a day itself with PATCH /partner/{pid}/availability/{aid} once it can serve again.
+	res, err := tx.ExecContext(ctx, `UPDATE inventory_availability a JOIN inventory_holds h ON h.inventory_item_id = a.inventory_item_id AND h.service_date = a.service_date
+		JOIN refund_requests r ON r.booking_id = h.booking_id
+		SET a.quantity_total = a.quantity_sold, a.updated_at = ?
+		WHERE r.id = ? AND h.status IN ('CONSUMED','RELEASED') AND a.quantity_total > a.quantity_sold AND a.service_date >= UTC_DATE()`, now, refundID)
+	if err != nil {
+		return err
+	}
+	closed, _ := res.RowsAffected()
+	if err := faudit.Append(ctx, tx, faudit.Entry{ActorType: "SYSTEM", EntityType: "dispute", EntityID: disputeID.String, Action: "availability.closed_after_partner_decline",
+		Changes: map[string]any{"refund_id": refundID, "days_closed": closed}}); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO notifications (id, created_at, updated_at, user_id, type, title, body) VALUES (?, ?, ?, ?, ?, ?, ?)",

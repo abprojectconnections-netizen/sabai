@@ -107,6 +107,17 @@ func TestFullRefundWhenThePartnerCannotServe(t *testing.T) {
 	if n := col(t, "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND type = 'REFUND_PARTNER_DECLINED'", customer.ID); n != "1" {
 		t.Errorf("customer notifications = %s, want 1", n)
 	}
+	// the seats released by the refund are not put back on sale for that day (follow-up to 0005)
+	if got := col(t, "SELECT CONCAT(quantity_total, '|', quantity_sold) FROM inventory_availability WHERE id = ?", i.avail); got != "0|0" {
+		t.Errorf("day after the partner-decline refund = %s, want 0|0 (closed)", got)
+	}
+	if n := col(t, "SELECT COUNT(*) FROM financial_audit_logs WHERE action = 'availability.closed_after_partner_decline' AND entity_id = ?", disputeID); n != "1" {
+		t.Errorf("close-day audit rows = %s, want 1", n)
+	}
+	// the partner can reopen it
+	if x := call(t, "PATCH", "/api/v1/partner/"+i.partner+"/availability/"+i.avail, owner.Token, map[string]any{"quantity_total": 6}); x.Status != 200 {
+		t.Errorf("partner reopening the day = %d %v", x.Status, x.Body)
+	}
 	// after completion nothing more can be opened from this dispute
 	if r := idem(t, "POST", open, staff.Token, "pd-"+uuid.NewString(), nil); r.Status != 409 {
 		t.Errorf("refund from a resolved dispute = %d, want 409", r.Status)
