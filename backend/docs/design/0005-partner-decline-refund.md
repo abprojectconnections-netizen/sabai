@@ -81,3 +81,10 @@ settlement: commission reversal if the booking was already settled  [exists: rev
 
 Reply with the answers (or "use the defaults") and the implementation follows as one PR, with the migration and its
 rollback, tested against MySQL in CI, and not merged until you approve it.
+
+## Follow-up (2026-12-07)
+
+When a refund opened from a `PARTNER_DECLINED` dispute completes, the seats it releases are **not** put back on sale:
+for each day of the booking (today or later) the remaining sales are closed (`quantity_total = quantity_sold`, so other
+customers' bookings are untouched) and the closing is in the financial audit log
+(`availability.closed_after_partner_decline`). The partner reopens a day itself from the partner portal.
