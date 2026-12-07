@@ -127,6 +127,9 @@ type disputeRow struct {
 	BookingTotal  string `json:"booking_total"`
 	Currency      string `json:"currency"`
 	PartnerName   string `json:"partner_name"`
+	// Status of the newest refund opened from this dispute (design 0005), "" if none. While it is REQUESTED,
+	// UNDER_REVIEW, APPROVED or PROCESSING another one cannot be opened.
+	RefundStatus string `json:"refund_status"`
 }
 
 // listDisputes supports ?status, ?reason (e.g. PARTNER_DECLINED: a partner said it cannot serve the booking), ?limit
@@ -157,7 +160,8 @@ func listDisputes(db *sql.DB) gin.HandlerFunc {
 		}
 		rows, err := db.QueryContext(c.Request.Context(), `SELECT d.id, d.booking_id, COALESCE(b.booking_code, ''), d.reason, COALESCE(d.description, ''),
 			d.status, COALESCE(u.email, ''), COALESCE(d.assigned_staff_id, ''), COALESCE(d.resolution, ''), DATE_FORMAT(d.created_at, `+dbtime.SQLDateTime+`),
-			COALESCE(b.status, ''), COALESCE(CAST(b.total_amount AS CHAR), ''), COALESCE(b.currency_code, ''), COALESCE(p.legal_name, '')
+			COALESCE(b.status, ''), COALESCE(CAST(b.total_amount AS CHAR), ''), COALESCE(b.currency_code, ''), COALESCE(p.legal_name, ''),
+			COALESCE((SELECT rr.status FROM refund_requests rr WHERE rr.dispute_id = d.id ORDER BY rr.created_at DESC, rr.id DESC LIMIT 1), '')
 			FROM disputes d LEFT JOIN bookings b ON b.id = d.booking_id LEFT JOIN users u ON u.id = d.opened_by_user_id
 			LEFT JOIN partners p ON p.id = b.partner_id
 			WHERE `+cond+` ORDER BY d.created_at DESC, d.id DESC LIMIT ? OFFSET ?`, append(append([]any{}, args...), limit, offset)...)
@@ -170,7 +174,7 @@ func listDisputes(db *sql.DB) gin.HandlerFunc {
 		for rows.Next() {
 			var r disputeRow
 			if err := rows.Scan(&r.ID, &r.BookingID, &r.BookingCode, &r.Reason, &r.Description, &r.Status, &r.OpenedBy, &r.AssignedTo, &r.Resolution, &r.CreatedAt,
-				&r.BookingStatus, &r.BookingTotal, &r.Currency, &r.PartnerName); err != nil {
+				&r.BookingStatus, &r.BookingTotal, &r.Currency, &r.PartnerName, &r.RefundStatus); err != nil {
 				apiresponse.Internal(c)
 				return
 			}

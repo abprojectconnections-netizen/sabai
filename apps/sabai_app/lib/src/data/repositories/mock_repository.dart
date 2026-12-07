@@ -575,10 +575,10 @@ class MockRepository implements AppRepository {
       id: id, code: code, status: status, currency: 'THB', total: total, customerEmail: email, createdAt: '2030-01-08T09:00:00Z', nextStatuses: _bookingTransitions[status] ?? const []);
 
   QueueDispute _qd(String id, String bookingId, String code, String reason, String description, String status, String by,
-          {String bookingStatus = 'CONFIRMED', String total = '1800.00', String partner = 'ทัวร์เกาะสวย'}) =>
+          {String bookingStatus = 'CONFIRMED', String total = '1800.00', String partner = 'ทัวร์เกาะสวย', String refundStatus = ''}) =>
       QueueDispute(
           id: id, bookingId: bookingId, bookingCode: code, reason: reason, description: description, status: status, openedBy: by, createdAt: '2030-01-09T09:00:00Z',
-          nextStatuses: _disputeTransitions[status] ?? const [], bookingStatus: bookingStatus, bookingTotal: total, partnerName: partner);
+          nextStatuses: _disputeTransitions[status] ?? const [], bookingStatus: bookingStatus, bookingTotal: total, partnerName: partner, refundStatus: refundStatus);
 
   QueuePartner _qp(String id, String name, String status, String owner) => QueuePartner(
       id: id, legalName: name, status: status, ownerEmail: owner, createdAt: '2030-01-07T09:00:00Z', nextStatuses: _partnerTransitions[status] ?? const []);
@@ -710,9 +710,8 @@ class MockRepository implements AppRepository {
     if (i < 0) throw const ApiError(code: 'NOT_FOUND', message: 'dispute', status: 404);
     final d = _queueDisputes[i];
     if (!d.canOpenPartnerDeclineRefund) throw const ApiError(code: 'CONFLICT', message: 'only an open PARTNER_DECLINED dispute can open this refund', status: 409);
-    if (_mockDeclineRefunds.containsKey(disputeId)) throw const ApiError(code: 'CONFLICT', message: 'refund is not in a state that allows this', status: 409);
     _queueDisputes[i] = _qd(d.id, d.bookingId, d.bookingCode, d.reason, d.description, 'IN_REVIEW', d.openedBy,
-        bookingStatus: d.bookingStatus, total: d.bookingTotal, partner: d.partnerName);
+        bookingStatus: d.bookingStatus, total: d.bookingTotal, partner: d.partnerName, refundStatus: 'UNDER_REVIEW');
     return _mockDeclineRefunds[disputeId] = (id: 'mock-pdr-${_mockDeclineRefunds.length + 1}', amount: d.bookingTotal);
   }
 
