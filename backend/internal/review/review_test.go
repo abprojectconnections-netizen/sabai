@@ -122,3 +122,28 @@ func TestMineAndDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBookingReviewOnlyForTheCustomersOwnPaidBooking(t *testing.T) {
+	r, mock := setup(t)
+	body := map[string]any{"subject_type": "BOOKING", "subject_id": "b1", "rating": 5}
+	// someone else's (or a missing) booking: 404, nothing written
+	mock.ExpectQuery("SELECT status FROM bookings WHERE id = ? AND user_id = ?").WithArgs("b1", alice).WillReturnRows(sqlmock.NewRows([]string{"status"}))
+	if got := testutil.Do(t, r, alice, "POST", "/t/r", body); got.Status != 404 {
+		t.Errorf("not my booking = %d", got.Status)
+	}
+	// not paid yet: 400
+	mock.ExpectQuery("SELECT status FROM bookings").WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("PENDING_PAYMENT"))
+	if got := testutil.Do(t, r, alice, "POST", "/t/r", body); got.Status != 400 {
+		t.Errorf("unpaid booking = %d", got.Status)
+	}
+	// paid: stored
+	mock.ExpectQuery("SELECT status FROM bookings").WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("CONFIRMED"))
+	mock.ExpectQuery("SELECT 1 FROM reviews").WillReturnRows(sqlmock.NewRows([]string{"1"}))
+	mock.ExpectExec("INSERT INTO reviews").WillReturnResult(sqlmock.NewResult(0, 1))
+	if got := testutil.Do(t, r, alice, "POST", "/t/r", body); got.Status != 201 {
+		t.Errorf("my confirmed booking = %d %v", got.Status, got.Body)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

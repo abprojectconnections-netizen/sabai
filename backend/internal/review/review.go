@@ -27,6 +27,10 @@ var subjectTypes = map[string]bool{"DESTINATION": true, "HOTEL": true, "RESTAURA
 
 const maxBodyRunes = 2000
 
+// Booking states a customer may review: paid or later. Drafts, unpaid and failed payments are not experiences yet;
+// a cancelled booking keeps its review rights only if it was reviewed before the cancellation.
+var reviewableBooking = map[string]bool{"PAID": true, "CONFIRMED": true, "IN_PROGRESS": true, "COMPLETED": true}
+
 type Review struct {
 	ID          string  `json:"id"`
 	SubjectType string  `json:"subject_type"`
@@ -70,6 +74,21 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateInput) (Re
 	}
 	if utf8.RuneCountInString(in.Body) > maxBodyRunes {
 		return Review{}, validationf("body must be at most 2000 characters")
+	}
+	if in.SubjectType == "BOOKING" {
+		// A booking review is first-hand: only the customer who booked, and only once it is paid or later. Someone
+		// else's booking (or one that does not exist) answers 404, so booking ids cannot be probed through reviews.
+		var status string
+		err := s.db.QueryRowContext(ctx, "SELECT status FROM bookings WHERE id = ? AND user_id = ? AND deleted_at IS NULL", in.SubjectID, userID).Scan(&status)
+		if errors.Is(err, sql.ErrNoRows) {
+			return Review{}, ErrNotFound
+		}
+		if err != nil {
+			return Review{}, err
+		}
+		if !reviewableBooking[status] {
+			return Review{}, validationf("a booking can be reviewed once it is paid")
+		}
 	}
 	var exists int
 	err := s.db.QueryRowContext(ctx, "SELECT 1 FROM reviews WHERE user_id = ? AND subject_type = ? AND subject_id = ? AND deleted_at IS NULL LIMIT 1", userID, in.SubjectType, in.SubjectID).Scan(&exists)
