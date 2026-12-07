@@ -154,6 +154,8 @@ func RegisterStaff(portal *gin.RouterGroup, d Deps) {
 			apiresponse.NotFound(c, "batch not found")
 		case errors.Is(err, settlement.ErrSoD):
 			apiresponse.ForbiddenWith(c, err.Error())
+		case errors.Is(err, settlement.ErrPeriod):
+			apiresponse.BadRequest(c, err.Error())
 		case errors.Is(err, settlement.ErrExists), errors.Is(err, settlement.ErrState), errors.Is(err, settlement.ErrNothing), errors.Is(err, settlement.ErrNoAccount), errors.Is(err, settlement.ErrNoPolicy), errors.Is(err, settlement.ErrNegative):
 			apiresponse.Conflict(c, err.Error())
 		default:

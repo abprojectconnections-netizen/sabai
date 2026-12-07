@@ -5,6 +5,12 @@ import '../../core/util/format.dart';
 import '../../state/app_state.dart';
 
 /// Read-only: the wallet holds refund credit only; it cannot be topped up, transferred or used to pay.
+
+/// Sabai Wallet is closed by the owner decision of 2026-12-07: refunds go back to the original payment method only,
+/// and stored value would need Bank of Thailand e-Money review first. The screen stays in the code, unreachable, so
+/// it can be switched back on once that review and the consent wording are approved.
+const bool walletEnabled = false;
+
 class WalletScreen extends StatelessWidget {
   const WalletScreen({super.key});
 

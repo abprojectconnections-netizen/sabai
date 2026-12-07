@@ -37,6 +37,7 @@ func hasItem(a map[string]any, key, want string) bool {
 }
 
 func TestOpsAlertsShowWhatNeedsAHumanAndOnlyToFinanceAndAuditors(t *testing.T) {
+	allowAutoRefundsUpTo(t, "3000.00")
 	i := newInventory(t, 10, "1000.00")
 	u := newUser(t)
 

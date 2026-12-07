@@ -217,21 +217,36 @@ func (s *Service) Create(ctx context.Context, in Input) (Result, error) {
 		return Result{}, ValidationError{"payable total must be greater than zero"}
 	}
 
-	// Immutable price snapshot: what was shown and charged. VAT treatment is UNVERIFIED until accounting confirms (DEC-08-14).
-	terms, _ := json.Marshal(map[string]any{"policy_source": "platform_default_proposal", "free_cancellation_hours_before_service": 48, "refund_percent_after_deadline": 0})
+	// Immutable price snapshot: what was shown and charged. Owner decisions 2026-12-07: listed prices INCLUDE VAT (7%);
+	// a line carries VAT only when the seller of record (the partner, agent model) is VAT-registered on the booking day
+	// ("YES", taxed by that entity), otherwise "NO"; a partner without a legal entity stays "UNVERIFIED". The payable
+	// total never changes: VAT is inside the price. Cancellation: 48 hours, full refund (confirmed).
+	vatIncluded, taxedBy := "UNVERIFIED", sql.NullString{}
+	if entity.Valid {
+		var registered bool
+		var from sql.NullString
+		if err := tx.QueryRowContext(ctx, "SELECT vat_registered, DATE_FORMAT(vat_effective_from, '%Y-%m-%d') FROM legal_entities WHERE id = ?", entity.String).Scan(&registered, &from); err != nil {
+			return Result{}, err
+		}
+		vatIncluded = "NO"
+		if registered && (!from.Valid || from.String <= now.Format("2006-01-02")) {
+			vatIncluded, taxedBy = "YES", entity
+		}
+	}
+	terms, _ := json.Marshal(map[string]any{"policy_source": "platform_default", "free_cancellation_hours_before_service": 48, "refund_percent_after_deadline": 0})
 	snapID := uuid.NewString()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO booking_price_snapshots (id, created_at, base_total, discount_total, tax_total, mandatory_fee_total, optional_fee_total, service_fee_total, payable_total, currency_code, terms_json, captured_at)
 		VALUES (?, ?, ?, ?, 0, 0, 0, 0, ?, 'THB', ?, ?)`, snapID, now, base.String(), discount.String(), payableAmt.String(), string(terms), now); err != nil {
 		return Result{}, err
 	}
 	for _, l := range lines {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO booking_price_snapshot_lines (id, created_at, snapshot_id, line_type, label, amount, vat_included) VALUES (?, ?, ?, 'BASE', ?, ?, 'UNVERIFIED')",
-			uuid.NewString(), now, snapID, fmt.Sprintf("%s x%d (%s)", l.tit, l.item.Quantity, l.item.ServiceDate), (l.unit * money.Amount(l.item.Quantity)).String()); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO booking_price_snapshot_lines (id, created_at, snapshot_id, line_type, label, amount, taxed_by_entity_id, vat_included) VALUES (?, ?, ?, 'BASE', ?, ?, ?, ?)",
+			uuid.NewString(), now, snapID, fmt.Sprintf("%s x%d (%s)", l.tit, l.item.Quantity, l.item.ServiceDate), (l.unit * money.Amount(l.item.Quantity)).String(), taxedBy, vatIncluded); err != nil {
 			return Result{}, err
 		}
 	}
 	if discount > 0 {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO booking_price_snapshot_lines (id, created_at, snapshot_id, line_type, label, amount, vat_included) VALUES (?, ?, ?, 'DISCOUNT', 'coupon', ?, 'UNVERIFIED')", uuid.NewString(), now, snapID, discount.String()); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO booking_price_snapshot_lines (id, created_at, snapshot_id, line_type, label, amount, taxed_by_entity_id, vat_included) VALUES (?, ?, ?, 'DISCOUNT', 'coupon', ?, ?, ?)", uuid.NewString(), now, snapID, discount.String(), taxedBy, vatIncluded); err != nil {
 			return Result{}, err
 		}
 	}

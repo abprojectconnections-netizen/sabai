@@ -57,7 +57,8 @@ class ProfileScreen extends StatelessWidget {
                 ]),
         ),
         const Divider(height: 1),
-        if (state.signedIn)
+        // Wallet is closed (owner decision 2026-12-07): refunds go back to the original payment method only.
+        if (state.signedIn && walletEnabled)
           ListTile(
             leading: const Icon(Icons.account_balance_wallet_outlined),
             title: const Text('กระเป๋าเงิน'),

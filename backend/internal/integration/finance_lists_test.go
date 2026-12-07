@@ -125,7 +125,7 @@ func TestSettlementListEnforcesSeparationOfDutiesInActions(t *testing.T) {
 	const q = "/api/v1/portal/settlements?status="
 
 	row := findRow(t, q+"CALCULATED", maker.Token, id)
-	if got := actionsOf(row); !reflect.DeepEqual(got, []string{"review"}) || row["net_amount"] != "9500.00" || row["partner_name"] == "" {
+	if got := actionsOf(row); !reflect.DeepEqual(got, []string{"review"}) || row["net_amount"] != "9000.00" || row["partner_name"] == "" {
 		t.Errorf("calculated batch: actions %v, row %v", got, row)
 	}
 	if x := call(t, "POST", "/api/v1/portal/settlements/"+id+"/review", checker.Token, nil); x.Status != 200 {

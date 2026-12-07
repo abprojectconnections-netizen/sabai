@@ -35,7 +35,7 @@ var (
 	ErrIdempotencyKey  = errors.New("Idempotency-Key header is required (max 100 characters)")
 )
 
-// AutoLimit is the refund size up to which a clear, low-risk customer cancellation is approved automatically (proposal, from approval_limits AUTO tier).
+// AutoLimit is the refund size up to which a clear, low-risk customer cancellation is approved automatically (approval_limits AUTO tier; 0 since the owner decision of 2026-12-07, i.e. off).
 type Service struct {
 	db       *sql.DB
 	provider payment.Provider
