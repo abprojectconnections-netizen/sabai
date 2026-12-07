@@ -82,7 +82,8 @@ func refundErr(c *gin.Context, err error, ok func()) {
 		apiresponse.BadRequest(c, err.Error())
 	case errors.Is(err, refund.ErrSelfApproval), errors.Is(err, refund.ErrLimit):
 		apiresponse.ForbiddenWith(c, err.Error())
-	case errors.Is(err, refund.ErrNotRefundable), errors.Is(err, refund.ErrWrongState), errors.Is(err, refund.ErrAlreadyDecided), errors.Is(err, refund.ErrConsentRequired):
+	case errors.Is(err, refund.ErrNotRefundable), errors.Is(err, refund.ErrWrongState), errors.Is(err, refund.ErrAlreadyDecided), errors.Is(err, refund.ErrConsentRequired),
+		errors.Is(err, refund.ErrDisputeNotEligible):
 		apiresponse.Conflict(c, err.Error())
 	default:
 		apiresponse.Internal(c)
@@ -115,6 +116,16 @@ func RegisterStaff(portal *gin.RouterGroup, d Deps) {
 			refundErr(c, err, func() { apiresponse.OK(c, gin.H{"id": c.Param("id"), "status": status}) })
 		}
 	}
+	// Design 0005: a full refund for a booking the partner cannot serve, opened from its PARTNER_DECLINED dispute.
+	// Opening is not approving: it waits in the refund queue for someone whose limit covers it (never auto-approved),
+	// and the person who opened it can never approve it.
+	portal.POST("/disputes/:id/refund", auth.RequirePermission("refund.initiate"), func(c *gin.Context) {
+		p, _ := auth.CurrentPrincipal(c)
+		r, err := rs.CreateForPartnerDecline(c.Request.Context(), p.UserID, c.Param("id"), c.GetHeader("Idempotency-Key"), c.GetString("request_id"))
+		refundErr(c, err, func() {
+			apiresponse.Created(c, gin.H{"id": r.ID, "status": r.Status, "calculated_amount": r.Calculated.String(), "currency": "THB", "method": "ORIGINAL_METHOD"})
+		})
+	})
 	perm := auth.RequirePermission("refund.approve")
 	portal.POST("/refunds/:id/approve", perm, decide(true))
 	portal.POST("/refunds/:id/reject", perm, decide(false))

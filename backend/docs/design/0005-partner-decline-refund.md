@@ -1,7 +1,7 @@
 # 0005 — Refund when a partner cannot serve a paid booking
 
-Status: **PROPOSAL — needs Finance (and Legal for wording) before any code.** Nothing in this document is implemented.
-It changes money rules, so it waits for the answers in [Decisions](#decisions-needed) below.
+Status: **APPROVED with the proposed defaults A–G (owner, 2026-12-07)** — implemented in migration 000022,
+`refund.CreateForPartnerDecline`, `POST /portal/disputes/{id}/refund` and the staff dispute card.
 
 ## Problem
 

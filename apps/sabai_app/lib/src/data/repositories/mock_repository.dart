@@ -521,10 +521,10 @@ class MockRepository implements AppRepository {
 
   AccountInfo _account() {
     if (_email.startsWith('staff@')) {
-      return const AccountInfo(roles: ['STAFF'], permissions: ['portal.read', 'support.manage', 'booking.manage', 'partner.review']);
+      return const AccountInfo(roles: ['STAFF'], permissions: ['portal.read', 'support.manage', 'booking.manage', 'partner.review', 'refund.initiate']);
     }
     if (_email.startsWith('officer@')) {
-      return const AccountInfo(roles: ['BOOKING_OFFICER'], permissions: ['portal.read', 'booking.manage', 'support.manage']);
+      return const AccountInfo(roles: ['BOOKING_OFFICER'], permissions: ['portal.read', 'booking.manage', 'support.manage', 'refund.initiate']);
     }
     if (_email.startsWith('admin@')) {
       return const AccountInfo(roles: ['ADMIN'], permissions: ['user.manage', 'config.manage', 'role.request', 'role.approve']);
@@ -702,6 +702,21 @@ class MockRepository implements AppRepository {
     final t = _anyTicket(id);
     t.status = _nextStatus(_ticketTransitions, t.status, to);
   }
+
+  @override
+  Future<({String id, String amount})> openPartnerDeclineRefund(String disputeId) async {
+    _requirePerm('refund.initiate');
+    final i = _queueDisputes.indexWhere((d) => d.id == disputeId);
+    if (i < 0) throw const ApiError(code: 'NOT_FOUND', message: 'dispute', status: 404);
+    final d = _queueDisputes[i];
+    if (!d.canOpenPartnerDeclineRefund) throw const ApiError(code: 'CONFLICT', message: 'only an open PARTNER_DECLINED dispute can open this refund', status: 409);
+    if (_mockDeclineRefunds.containsKey(disputeId)) throw const ApiError(code: 'CONFLICT', message: 'refund is not in a state that allows this', status: 409);
+    _queueDisputes[i] = _qd(d.id, d.bookingId, d.bookingCode, d.reason, d.description, 'IN_REVIEW', d.openedBy,
+        bookingStatus: d.bookingStatus, total: d.bookingTotal, partner: d.partnerName);
+    return _mockDeclineRefunds[disputeId] = (id: 'mock-pdr-${_mockDeclineRefunds.length + 1}', amount: d.bookingTotal);
+  }
+
+  final Map<String, ({String id, String amount})> _mockDeclineRefunds = {};
 
   @override
   Future<void> changeDisputeStatus({required String id, required String to, String note = ''}) async {
