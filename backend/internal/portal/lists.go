@@ -196,6 +196,7 @@ type partnerRow struct {
 	OwnerEmail   string   `json:"owner_email"`
 	CreatedAt    string   `json:"created_at"`
 	NextStatuses []string `json:"next_statuses"`
+	RiskLevel    string   `json:"risk_level"` // LOW | MEDIUM | HIGH, set by staff (PUT /portal/partners/:id/risk-level)
 }
 
 // listPartners supports ?status, ?limit and ?offset, oldest first so the longest-waiting application is on top.
@@ -216,7 +217,7 @@ func listPartners(db *sql.DB) gin.HandlerFunc {
 			apiresponse.Internal(c)
 			return
 		}
-		rows, err := db.QueryContext(c.Request.Context(), `SELECT p.id, p.legal_name, p.status, COALESCE(u.email, ''), DATE_FORMAT(p.created_at, `+dbtime.SQLDateTime+`)
+		rows, err := db.QueryContext(c.Request.Context(), `SELECT p.id, p.legal_name, p.status, COALESCE(u.email, ''), DATE_FORMAT(p.created_at, `+dbtime.SQLDateTime+`), p.risk_level
 			FROM partners p LEFT JOIN users u ON u.id = p.owner_user_id
 			WHERE `+cond+` ORDER BY p.created_at ASC, p.id ASC LIMIT ? OFFSET ?`, append(append([]any{}, args...), limit, offset)...)
 		if err != nil {
@@ -227,7 +228,7 @@ func listPartners(db *sql.DB) gin.HandlerFunc {
 		items := []partnerRow{}
 		for rows.Next() {
 			var r partnerRow
-			if err := rows.Scan(&r.ID, &r.LegalName, &r.Status, &r.OwnerEmail, &r.CreatedAt); err != nil {
+			if err := rows.Scan(&r.ID, &r.LegalName, &r.Status, &r.OwnerEmail, &r.CreatedAt, &r.RiskLevel); err != nil {
 				apiresponse.Internal(c)
 				return
 			}

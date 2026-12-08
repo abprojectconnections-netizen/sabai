@@ -275,7 +275,7 @@ paths:
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:
-        '200': { description: "data: { items: [{id, legal_name, status, owner_email, created_at, next_statuses}], total, limit, offset }" }
+        '200': { description: "data: { items: [{id, legal_name, status, owner_email, created_at, next_statuses, risk_level}], total, limit, offset }" }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /admin/dashboard:
@@ -617,6 +617,26 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses: { '200': { description: Payment status changed } }
+  /portal/partners/{id}/risk-level:
+    put:
+      summary: "Set a partner's risk level with a reason (requires `partner.review`; design 0004 row 13). HIGH keeps its refunds out of automatic approval; audited"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [risk_level, reason]
+              properties:
+                risk_level: { type: string, enum: [LOW, MEDIUM, HIGH] }
+                reason: { type: string, minLength: 3, maxLength: 255 }
+      responses:
+        '200': { description: "data: { id, risk_level, changed }" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /portal/partners/{id}/approval:
     patch:
       summary: Approve, reject, or suspend a partner and create an audit record

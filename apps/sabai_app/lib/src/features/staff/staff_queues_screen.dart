@@ -430,6 +430,17 @@ class _PartnersTabState extends State<_PartnersTab> {
               Chip(key: Key('pt-${p.id}-status'), label: Text(statusLabelTh(p.status))),
             ]),
             Text('เจ้าของ ${p.ownerEmail} · สมัครเมื่อ ${formatDate(p.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
+            Row(children: [
+              Text('ความเสี่ยง: ${_riskTh[p.riskLevel] ?? p.riskLevel}',
+                  key: Key('pt-${p.id}-risk'),
+                  style: p.riskLevel == 'HIGH' ? TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold) : null),
+              const Spacer(),
+              TextButton(
+                key: Key('pt-${p.id}-riskEdit'),
+                onPressed: () => _changeRisk(context, p),
+                child: const Text('เปลี่ยนระดับ'),
+              ),
+            ]),
             if (p.nextStatuses.isNotEmpty) ...[
               const SizedBox(height: 12),
               _Actions(
@@ -449,6 +460,73 @@ class _PartnersTabState extends State<_PartnersTab> {
           ]),
         ),
       ),
+    );
+  }
+}
+
+const _riskTh = {'LOW': 'ต่ำ', 'MEDIUM': 'ปานกลาง', 'HIGH': 'สูง'};
+
+/// Owner decision 2026-12-08: staff decide a partner's risk level by judgement and must say why (audited).
+Future<void> _changeRisk(BuildContext context, QueuePartner p) async {
+  final c = context.read<StaffQueuesController>();
+  final messenger = ScaffoldMessenger.of(context);
+  final picked = await showDialog<(String, String)>(context: context, builder: (_) => _RiskDialog(partner: p));
+  if (picked == null) return;
+  final ok = await c.setPartnerRiskLevel(p.id, picked.$1, picked.$2);
+  messenger
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(ok ? 'บันทึกระดับความเสี่ยงแล้ว' : (c.actionError ?? 'ดำเนินการไม่สำเร็จ'))));
+}
+
+class _RiskDialog extends StatefulWidget {
+  const _RiskDialog({required this.partner});
+
+  final QueuePartner partner;
+
+  @override
+  State<_RiskDialog> createState() => _RiskDialogState();
+}
+
+class _RiskDialogState extends State<_RiskDialog> {
+  final _reason = TextEditingController();
+  late String _level = widget.partner.riskLevel;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = _reason.text.trim().length >= 3 && _level != widget.partner.riskLevel;
+    return AlertDialog(
+      title: Text('ระดับความเสี่ยงของ ${widget.partner.legalName}'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('ร้านความเสี่ยงสูง: คำขอคืนเงินของร้านนี้ต้องให้คนอนุมัติเสมอ การเปลี่ยนจะถูกบันทึกพร้อมชื่อคุณและเหตุผล'),
+        const SizedBox(height: 12),
+        SegmentedButton<String>(
+          key: const Key('riskLevel'),
+          segments: [for (final l in const ['LOW', 'MEDIUM', 'HIGH']) ButtonSegment(value: l, label: Text(_riskTh[l]!, key: Key('risk-$l')))],
+          selected: {_level},
+          onSelectionChanged: (s) => setState(() => _level = s.first),
+        ),
+        TextField(
+          key: const Key('riskReason'),
+          controller: _reason,
+          maxLength: 255,
+          decoration: const InputDecoration(labelText: 'เหตุผล (จำเป็น)'),
+          onChanged: (_) => setState(() {}),
+        ),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
+        FilledButton(
+          key: const Key('riskConfirm'),
+          onPressed: ready ? () => Navigator.pop(context, (_level, _reason.text.trim())) : null,
+          child: const Text('บันทึก'),
+        ),
+      ],
     );
   }
 }
