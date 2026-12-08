@@ -5,6 +5,7 @@ import '../../core/util/dates.dart';
 import '../../core/util/format.dart';
 import '../../data/models/partner_models.dart';
 import '../../state/partner_controller.dart';
+import '../finance/open_tax_document.dart';
 import '../staff/staff_queues_screen.dart' show WorkQueueView;
 
 /// The partner portal: a partner's own products, bookings and settlements. Tabs follow what the server says this
@@ -275,6 +276,13 @@ class _SettlementsTabState extends State<_SettlementsTab> {
             if (s.paidAt != null) Text('โอนเมื่อ ${formatDate(s.paidAt!)}', style: small),
             if (s.commissionInvoiceNo != null)
               Text('ใบกำกับภาษีค่าคอมมิชชันจาก Sabai: ${s.commissionInvoiceNo}', key: Key('psettlement-${s.id}-invoice'), style: small),
+            if (s.commissionInvoiceId != null)
+              TextButton.icon(
+                key: Key('psettlement-${s.id}-print'),
+                icon: const Icon(Icons.print_outlined, size: 18),
+                label: const Text('เปิดใบกำกับภาษี'),
+                onPressed: () => openTaxDocument(context, () => c.taxDocumentPrintLink(s.commissionInvoiceId!)),
+              ),
             if (s.onHoldReason != null) Text('พักไว้: ${s.onHoldReason}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ]),
         ),

@@ -56,7 +56,9 @@ func paidBatch(t *testing.T, i inv) string {
 func raw(t *testing.T, path, token string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest("GET", path, nil)
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	return w
@@ -191,6 +193,30 @@ func TestCommissionInvoiceIsIssuedOnceForAPaidBatch(t *testing.T) {
 	}
 	if w := raw(t, "/api/v1/partner/"+i.partner+"/tax-documents/"+d["id"].(string)+"/print", otherOwner.Token); w.Code != 404 {
 		t.Errorf("a non-member = %d", w.Code)
+	}
+	// short-lived browser links: work without a sign-in, only for that document, never for another partner
+	docID := d["id"].(string)
+	for _, l := range []struct {
+		path  string
+		token string
+	}{{"/api/v1/portal/tax-documents/" + docID + "/print-link", m2.Token}, {"/api/v1/partner/" + i.partner + "/tax-documents/" + docID + "/print-link", finance.Token}} {
+		r := call(t, "POST", l.path, l.token, nil)
+		link, _ := r.data()["path"].(string)
+		if r.Status != 200 || !strings.HasPrefix(link, "/print/tax-documents/"+docID+"?") || r.data()["expires_at"] == nil {
+			t.Fatalf("print link %s: %d %v", l.path, r.Status, r.Body)
+		}
+		if w := raw(t, "/api/v1"+link, ""); w.Code != 200 || !strings.Contains(w.Body.String(), partnerTaxID) || w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("opening the link without a sign-in = %d", w.Code)
+		}
+		if w := raw(t, "/api/v1"+strings.Replace(link, "sig=", "sig=0", 1), ""); w.Code != 403 {
+			t.Errorf("a tampered link = %d", w.Code)
+		}
+	}
+	if r := call(t, "POST", "/api/v1/partner/"+other.partner+"/tax-documents/"+docID+"/print-link", otherOwner.Token, nil); r.Status != 404 {
+		t.Errorf("another partner asking for a link = %d", r.Status)
+	}
+	if w := raw(t, "/api/v1/print/tax-documents/"+docID, ""); w.Code != 403 {
+		t.Errorf("no signature = %d", w.Code)
 	}
 	list := call(t, "GET", "/api/v1/partner/"+i.partner+"/settlements", owner.Token, nil)
 	if items := list.data()["items"].([]any); len(items) == 0 || items[0].(map[string]any)["commission_invoice_no"] != no {

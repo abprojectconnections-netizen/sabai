@@ -173,6 +173,13 @@ class PartnerController extends ChangeNotifier {
       return describeAvailabilityErrorTh(e);
     }
   }
+
+  /// A short-lived browser link to Sabai's commission tax invoice of the selected partner (design 0006).
+  Future<Uri> taxDocumentPrintLink(String documentId) {
+    final pid = selectedId;
+    if (pid == null) throw const ApiError(code: 'NOT_FOUND', message: 'no partner selected', status: 404);
+    return _repo.taxDocumentPrintLink(documentId, partnerId: pid);
+  }
 }
 
 extension PartnerAvailabilityActions on PartnerController {

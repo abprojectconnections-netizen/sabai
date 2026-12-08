@@ -86,6 +86,9 @@ void main() {
     expect(find.byKey(const Key('psettlement-mock-ps-1')), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('psettlement-mock-ps-1-invoice'))).data, 'ใบกำกับภาษีค่าคอมมิชชันจาก Sabai: CI2029-000001');
     expect(find.byKey(const Key('psettlement-mock-ps-2-invoice')), findsNothing, reason: 'not paid yet: no invoice');
+    await tester.tap(find.byKey(const Key('psettlement-mock-ps-1-print')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('taxDocProblem'))).data, 'โหมดสาธิต: เปิดใบกำกับภาษีได้เมื่อเชื่อมต่อเซิร์ฟเวอร์จริง');
   });
 
   test('mock scopes like the server: other partners are 404, non-partners 403', () async {

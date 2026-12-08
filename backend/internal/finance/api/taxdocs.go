@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/travel-super-app/backend/internal/auth"
@@ -15,7 +16,7 @@ import (
 const PrintCSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
 
 // RegisterTaxDocs mounts legal-entity management and commission tax invoices on /portal (design 0006).
-func RegisterTaxDocs(portal *gin.RouterGroup, svc *taxdoc.Service) {
+func RegisterTaxDocs(public, portal *gin.RouterGroup, svc *taxdoc.Service, links taxdoc.PrintLinks) {
 	manage := auth.RequirePermission("legal_entity.manage")
 	entityErr := func(c *gin.Context, err error, ok func()) {
 		switch {
@@ -107,6 +108,39 @@ func RegisterTaxDocs(portal *gin.RouterGroup, svc *taxdoc.Service) {
 		entityErr(c, err, func() { apiresponse.OK(c, d) })
 	})
 	portal.GET("/tax-documents/:id/print", read, PrintHandler(svc, func(*gin.Context, taxdoc.Document) bool { return true }))
+	portal.POST("/tax-documents/:id/print-link", read, PrintLinkHandler(svc, links, func(*gin.Context, taxdoc.Document) bool { return true }))
+	// Opened by a browser, which has no app sign-in: the short-lived signature is the authorisation.
+	public.GET("/print/tax-documents/:id", func(c *gin.Context) {
+		if !links.Valid(c.Param("id"), c.Query("exp"), c.Query("sig"), time.Now()) {
+			apiresponse.ForbiddenWith(c, "this print link is invalid or has expired; open the document again from the app")
+			return
+		}
+		PrintHandler(svc, func(*gin.Context, taxdoc.Document) bool { return true })(c)
+	})
+}
+
+// PrintLinkHandler answers {path, expires_at}: a link (relative to /api/v1) that opens the printable document in a
+// browser for PrintLinkTTL, when allowed(document) holds (404 otherwise).
+func PrintLinkHandler(svc *taxdoc.Service, links taxdoc.PrintLinks, allowed func(*gin.Context, taxdoc.Document) bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		d, err := svc.Load(c.Request.Context(), c.Param("id"), false)
+		switch {
+		case errors.Is(err, taxdoc.ErrNotFound):
+			apiresponse.NotFound(c, "not found")
+			return
+		case err != nil:
+			apiresponse.Internal(c)
+			return
+		}
+		if !allowed(c, d) {
+			if !c.Writer.Written() {
+				apiresponse.NotFound(c, "not found")
+			}
+			return
+		}
+		path, exp := links.Path(d.ID, time.Now())
+		apiresponse.OK(c, gin.H{"path": path, "expires_at": exp})
+	}
 }
 
 // PrintHandler answers the printable HTML of a commission invoice when allowed(document) holds (404 otherwise).

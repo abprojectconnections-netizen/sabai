@@ -1183,6 +1183,36 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { description: "FIELD_ENCRYPTION_KEYS is not configured (error.code FEATURE_DISABLED)" }
+  /portal/tax-documents/{id}/print-link:
+    post:
+      summary: "A short-lived link (5 minutes) that opens the printable invoice in a browser without the app's sign-in (same permissions as /print)"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: "data: { path (relative to /api/v1), expires_at }" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /partner/{pid}/tax-documents/{id}/print-link:
+    post:
+      summary: "PARTNER: short-lived browser link to a commission tax invoice issued to this partner (owner or PARTNER_FINANCE)"
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pid, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200': { description: "data: { path (relative to /api/v1), expires_at }" }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /print/tax-documents/{id}:
+    get:
+      summary: "Printable commission tax invoice opened from a print link; the signature is the authorisation (no bearer token)"
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: exp, in: query, required: true, schema: { type: integer } }
+        - { name: sig, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: "text/html (Cache-Control: no-store)", content: { text/html: { schema: { type: string } } } }
+        '403': { description: "Invalid or expired link (error.code FORBIDDEN)" }
+        '404': { $ref: '#/components/responses/NotFound' }
   /partner/{pid}/tax-documents/{id}/print:
     get:
       summary: "PARTNER: printable commission tax invoice Sabai issued to this partner (owner or PARTNER_FINANCE)"

@@ -158,6 +158,10 @@ abstract class AppRepository {
   /// POST /portal/legal-entities/{id}/verify: by someone other than the last editor (403 otherwise).
   Future<LegalEntity> verifyLegalEntity(String id);
 
+  /// POST /portal/tax-documents/{id}/print-link, or /partner/{partnerId}/tax-documents/{id}/print-link: an absolute
+  /// URL that opens the printable invoice in a browser for 5 minutes.
+  Future<Uri> taxDocumentPrintLink(String documentId, {String? partnerId});
+
   /// GET /partner/me: the partners this person works for and what they may see of each.
   Future<List<PartnerMembership>> partnerMemberships();
 

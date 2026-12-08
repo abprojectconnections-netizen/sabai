@@ -15,7 +15,9 @@ and Sabai issues a tax invoice to the partner **for its commission only**.
    (`POST /portal/settlements/{id}/commission-invoice`, permission `tax_document.issue`). The staff settlement list offers
    the action `commission_invoice` on such rows.
 4. Staff and the partner's owner/finance member can open the **printable page** (HTML; print or save as PDF from the
-   browser). The partner's settlement list shows the invoice number.
+   browser). The partner's settlement list shows the invoice number. From the app, "เปิดใบกำกับภาษี" asks for a
+   **5-minute signed link** (`POST …/print-link`) and opens it in the browser, which has no app sign-in: the link works
+   for that one document only and anyone holding it can read the full tax IDs until it expires.
 
 ## Rules the code enforces
 
@@ -48,7 +50,6 @@ and Sabai issues a tax invoice to the partner **for its commission only**.
 
 ## Not done yet
 
-- Flutter screens for recording/verifying legal entities (the API is ready; the staff app shows and issues invoices).
 - Credit notes, e-Tax Invoice, PDF generated on the server (the HTML page is printable to PDF from any browser).
 - Sabai's real legal entity data: to be entered by finance in each environment. Production needs its own
   `FIELD_ENCRYPTION_KEYS` from the secret manager; the keys in the local/test examples are for those environments only.

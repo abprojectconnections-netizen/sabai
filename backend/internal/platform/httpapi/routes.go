@@ -118,13 +118,14 @@ func RegisterRoutesWith(router *gin.Engine, db *sql.DB, jwtSecret string, cfg sa
 		log.Fatalf("FIELD_ENCRYPTION_KEYS: %v", err)
 	}
 	taxDocs := taxdoc.NewService(db, keys)
-	financeapi.RegisterTaxDocs(portalRoutes, taxDocs)
+	printLinks := taxdoc.NewPrintLinks(jwtSecret)
+	financeapi.RegisterTaxDocs(v1, portalRoutes, taxDocs, printLinks)
 	adminRoutes := secured.Group("/admin")
 	adminRoutes.Use(auth.RequirePermission("role.request", "role.approve", "role.approve.financial"))
 	admin.RegisterRoutes(adminRoutes, db)
 	admin.RegisterConsoleRoutes(secured.Group("/admin"), db)
 	partnerportal.RegisterRoutes(secured, db)
-	partnerportal.RegisterTaxDocuments(secured, db, taxDocs)
+	partnerportal.RegisterTaxDocuments(secured, db, taxDocs, printLinks)
 }
 
 // envInt reads a non-negative integer from the environment, falling back to def when it is unset or invalid.

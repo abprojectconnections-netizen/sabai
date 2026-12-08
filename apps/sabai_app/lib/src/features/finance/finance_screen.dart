@@ -9,6 +9,7 @@ import '../../state/app_state.dart';
 import '../../state/finance_controller.dart';
 import '../staff/staff_queues_screen.dart' show WorkQueueView;
 import 'legal_entity_form.dart';
+import 'open_tax_document.dart';
 
 /// Finance work for Refund Officers, Finance Managers and the CFO. A tab appears only for what /me allows; every row
 /// shows only the actions the server computed for this person (approval limit, never one's own refund, a batch's
@@ -301,6 +302,16 @@ class _SettlementsTabState extends State<_SettlementsTab> {
               if (s.onHoldReason != null) Text('พักไว้: ${s.onHoldReason}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
               if (s.commissionInvoiceNo != null)
                 Text('ใบกำกับภาษีค่าคอมมิชชัน ${s.commissionInvoiceNo}', key: Key('settlement-${s.id}-invoice'), style: small),
+              if (s.commissionInvoiceId != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: Key('settlement-${s.id}-print'),
+                    icon: const Icon(Icons.print_outlined, size: 18),
+                    label: const Text('เปิดใบกำกับภาษี'),
+                    onPressed: () => openTaxDocument(context, () => c.taxDocumentPrintLink(s.commissionInvoiceId!)),
+                  ),
+                ),
               if (canManageEntities)
                 Align(
                   alignment: Alignment.centerLeft,
