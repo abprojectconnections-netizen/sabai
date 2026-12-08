@@ -224,7 +224,7 @@ export default function SabaiTravelApp({ repo, snapshot, config, analytics: anal
   const handleConfirmCancel = async () => {
     const b = selectedBooking;
     // A cancellation is a REQUEST sent to the server. The server computes the refund, approves it where required, and pays it back to the
-    // original payment method (or to Sabai Wallet only with the customer's recorded consent). The client never credits money itself,
+    // original payment method only (wallet closed, owner decision 2026-12-07). The client never credits money itself,
     // and the booking is only marked once the server has accepted the request.
     try {
       const r = await repo.refunds.request({ bookingId: b.id, method: 'ORIGINAL_METHOD' });

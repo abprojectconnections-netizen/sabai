@@ -1,15 +1,16 @@
 import { ChevronRight, FileText, HelpCircle, LogOut, Settings, Star, Ticket, Users, Wallet } from 'lucide-react';
+import { WALLET_ENABLED } from '../../config/features';
 
 export function ProfileScreen({ onLogout, onWalletTap, onReviewsTap, onCouponTap, onHelpTap, onBookingsTap, onSettingsTap, onCommunityTap }) {
   const items = [
     { icon: Users, label: 'ชุมชนของฉัน', onClick: onCommunityTap },
     { icon: FileText, label: 'การจองของฉัน', onClick: onBookingsTap },
-    { icon: Wallet, label: 'กระเป๋าเงิน', onClick: onWalletTap },
+    { icon: Wallet, label: 'กระเป๋าเงิน', onClick: onWalletTap, wallet: true },
     { icon: Ticket, label: 'คูปองของฉัน', onClick: onCouponTap },
     { icon: Star, label: 'รีวิวของฉัน', onClick: onReviewsTap },
     { icon: Settings, label: 'การตั้งค่า', onClick: onSettingsTap },
     { icon: HelpCircle, label: 'ช่วยเหลือ', onClick: onHelpTap },
-  ];
+  ].filter((it) => !it.wallet || WALLET_ENABLED);
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="scrollbar-hide" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 20 }}>

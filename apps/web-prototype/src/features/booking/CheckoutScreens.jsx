@@ -3,6 +3,7 @@ import { PrimaryButton, SecondaryButton, TextField, TopBar } from '../../compone
 import { fmtDate } from '../../domain/dates';
 import { payableTotal } from '../../domain/pricing';
 import { TYPE_LABEL } from '../../ui/typeMeta';
+import { WALLET_ENABLED } from '../../config/features';
 
 export function BookingScreen({ item, onBack, onPay }) {
   if (!item) return null;
@@ -52,7 +53,7 @@ export function PaymentScreen({ total, method, setMethod, onBack, onConfirm, pro
     { id: 'promptpay', label: 'พร้อมเพย์ (PromptPay)', icon: QrCode, note: 'สแกน QR เพื่อชำระเงินทันที' },
     { id: 'card', label: 'บัตรเครดิต/เดบิต', icon: CreditCard, note: 'Visa, Mastercard, JCB' },
     { id: 'wallet', label: 'Sabai Wallet', icon: Wallet, note: `คงเหลือ ฿${walletBalance.toLocaleString()}` },
-  ];
+  ].filter((m) => m.id !== 'wallet' || WALLET_ENABLED);
   if (processing) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: 16 }}>
