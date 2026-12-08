@@ -97,7 +97,7 @@ class _LegalEntityFormState extends State<LegalEntityForm> {
       true;
 
   Future<void> _run(Future<LegalEntity> Function() call, String done, String Function(ApiError) explain) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = ScaffoldMessenger.of(context)..clearSnackBars(); // show this outcome now, not after an older message
     setState(() => _busy = true);
     try {
       final e = await call();
@@ -116,7 +116,9 @@ class _LegalEntityFormState extends State<LegalEntityForm> {
   Future<void> _save() async {
     final problem = _validate();
     if (problem != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(problem, key: const Key('leInvalid'))));
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(problem, key: const Key('leInvalid'))));
       return;
     }
     if (!await _confirm('บันทึกข้อมูลนิติบุคคล?', 'หลังบันทึก ข้อมูลจะกลับเป็น "รอยืนยัน" และต้องให้ผู้จัดการการเงินคนอื่นตรวจกับเอกสารจดทะเบียนก่อนใช้ออกใบกำกับภาษี',
