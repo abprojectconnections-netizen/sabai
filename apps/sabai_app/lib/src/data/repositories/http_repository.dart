@@ -582,6 +582,18 @@ class HttpRepository implements AppRepository {
       _toLegalEntity(await _request('/portal/legal-entities/${Uri.encodeComponent(id)}/verify', method: 'POST', auth: true));
 
   @override
+  Future<Uri> taxDocumentPrintLink(String documentId, {String? partnerId}) async {
+    final doc = Uri.encodeComponent(documentId);
+    final data = await _request(
+        partnerId == null ? '/portal/tax-documents/$doc/print-link' : '${_partnerPath(partnerId, 'tax-documents')}/$doc/print-link',
+        method: 'POST',
+        auth: true);
+    final path = data is Map<String, dynamic> ? data['path'] : null;
+    if (path is! String || !path.startsWith('/print/')) throw const ApiError(code: 'BAD_RESPONSE', message: 'print link payload is invalid');
+    return Uri.parse('$_baseUrl$path');
+  }
+
+  @override
   Future<List<PartnerMembership>> partnerMemberships() async {
     final data = await _request('/partner/me', auth: true);
     if (data is! Map<String, dynamic> || data['partners'] is! List) {

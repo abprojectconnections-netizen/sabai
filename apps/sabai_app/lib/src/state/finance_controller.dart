@@ -124,4 +124,5 @@ class FinanceController extends ChangeNotifier {
   Future<LegalEntity?> legalEntity({String? partnerId}) => _repo.legalEntity(partnerId: partnerId);
   Future<LegalEntity> saveLegalEntity(LegalEntityInput input, {String? partnerId}) => _repo.saveLegalEntity(input, partnerId: partnerId);
   Future<LegalEntity> verifyLegalEntity(String id) => _repo.verifyLegalEntity(id);
+  Future<Uri> taxDocumentPrintLink(String documentId) => _repo.taxDocumentPrintLink(documentId);
 }

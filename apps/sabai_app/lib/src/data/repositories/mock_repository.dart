@@ -893,7 +893,7 @@ class MockRepository implements AppRepository {
     _partnerScope(partnerId, (m) => m.canFinance);
     return _page(const [
       PartnerSettlement(id: 'mock-ps-2', periodFrom: '2029-12-01', periodTo: '2029-12-31', grossSales: '29000.00', commissionTotal: '1450.00', feesTotal: '0.00', refundsTotal: '0.00', netAmount: '27550.00', status: 'UNDER_REVIEW'),
-      PartnerSettlement(id: 'mock-ps-1', periodFrom: '2029-11-01', periodTo: '2029-11-30', grossSales: '18000.00', commissionTotal: '900.00', feesTotal: '0.00', refundsTotal: '1000.00', netAmount: '16100.00', status: 'PAID', paidAt: '2029-12-08T03:00:00Z', commissionInvoiceNo: 'CI2029-000001'),
+      PartnerSettlement(id: 'mock-ps-1', periodFrom: '2029-11-01', periodTo: '2029-11-30', grossSales: '18000.00', commissionTotal: '900.00', feesTotal: '0.00', refundsTotal: '1000.00', netAmount: '16100.00', status: 'PAID', paidAt: '2029-12-08T03:00:00Z', commissionInvoiceNo: 'CI2029-000001', commissionInvoiceId: 'mock-doc-ps-1'),
     ], offset, limit);
   }
 
@@ -1107,6 +1107,13 @@ class MockRepository implements AppRepository {
       case 'commission_invoice':
         s['invoiceNo'] = 'CI2029-${(++_mockInvoiceNo).toString().padLeft(6, '0')}';
     }
+  }
+
+  /// The printable invoice is rendered by the server only; the demo has none to open.
+  @override
+  Future<Uri> taxDocumentPrintLink(String documentId, {String? partnerId}) async {
+    _requireSignIn();
+    throw const ApiError(code: 'PRINT_NEEDS_SERVER', message: 'printing needs the real server');
   }
 
   // ---- Legal entities (design 0006): same rules as the server, in memory ----

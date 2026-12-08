@@ -123,6 +123,7 @@ void main() {
     expect(find.text('ออกใบกำกับภาษีแล้ว'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('settlement-mock-batch-3-invoice'))).data, 'ใบกำกับภาษีค่าคอมมิชชัน CI2029-000001');
     expect(find.byKey(const Key('settlement-mock-batch-3-commission_invoice')), findsNothing, reason: 'issued once');
+    expect(find.byKey(const Key('settlement-mock-batch-3-print')), findsOneWidget);
   });
 
   test('HTTP: commission_invoice posts to the hyphenated endpoint; unknown actions are refused', () async {
@@ -208,6 +209,28 @@ void main() {
     final customer = MockRepository();
     await customer.login(email: 'someone@example.com', password: 'password123');
     expect(() => customer.legalEntity(), throwsA(isA<ApiError>().having((x) => x.status, 'status', 403)));
+  });
+
+  test('HTTP: print links come from the staff or partner endpoint and are made absolute', () async {
+    final seen = <String>[];
+    var payload = <String, dynamic>{'path': '/print/tax-documents/d1?exp=1&sig=ab', 'expires_at': '2030-01-01T00:05:00Z'};
+    final repo = HttpRepository(
+      baseUrl: 'https://api.example.test/api/v1',
+      mode: ApiMode.beta,
+      client: MockClient((req) async {
+        if (req.url.path.endsWith('/auth/login')) {
+          return _json(200, {'data': {'access_token': 'tok', 'token_type': 'Bearer', 'user': {'id': 'u', 'email': 'a@b.c', 'display_name': 'A'}}});
+        }
+        seen.add('${req.method} ${req.url.path}');
+        return _json(200, {'data': payload});
+      }),
+    );
+    await repo.login(email: 'a@b.c', password: 'password1');
+    expect((await repo.taxDocumentPrintLink('d1')).toString(), 'https://api.example.test/api/v1/print/tax-documents/d1?exp=1&sig=ab');
+    await repo.taxDocumentPrintLink('d1', partnerId: 'p1');
+    expect(seen, ['POST /api/v1/portal/tax-documents/d1/print-link', 'POST /api/v1/partner/p1/tax-documents/d1/print-link']);
+    payload = {'path': 'https://evil.example/x'};
+    await expectLater(repo.taxDocumentPrintLink('d1'), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'BAD_RESPONSE')));
   });
 
   test('HTTP: legal entity paths; none recorded yet (404) is null', () async {
