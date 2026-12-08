@@ -119,4 +119,9 @@ class FinanceController extends ChangeNotifier {
       _notify();
     }
   }
+
+  // Legal entities (design 0006): the form keeps its own state; these only pass the calls through.
+  Future<LegalEntity?> legalEntity({String? partnerId}) => _repo.legalEntity(partnerId: partnerId);
+  Future<LegalEntity> saveLegalEntity(LegalEntityInput input, {String? partnerId}) => _repo.saveLegalEntity(input, partnerId: partnerId);
+  Future<LegalEntity> verifyLegalEntity(String id) => _repo.verifyLegalEntity(id);
 }

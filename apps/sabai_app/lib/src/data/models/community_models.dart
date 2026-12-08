@@ -174,8 +174,11 @@ class AccountInfo {
   /// Which partners, and what of them, comes from GET /partner/me.
   bool get isPartnerUser => permissions.contains('partner.manage.own') || permissions.contains('settlement.read.own');
 
+  /// legal_entity.manage: record and verify the tax identity of Sabai and of partners (Finance Manager, CFO).
+  bool get canManageLegalEntities => permissions.contains('legal_entity.manage');
+
   /// Whether the finance screen has anything to show this person.
-  bool get hasFinance => canViewRefundQueue || canViewSettlements;
+  bool get hasFinance => canViewRefundQueue || canViewSettlements || canManageLegalEntities;
 
   /// Whether the admin console has anything to show this person.
   bool get hasAdminConsole => canManageUsers || canReadAudit || canManageConfig || canViewOpsAlerts;

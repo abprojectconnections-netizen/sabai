@@ -8,6 +8,7 @@ import '../../data/models/finance_models.dart';
 import '../../state/app_state.dart';
 import '../../state/finance_controller.dart';
 import '../staff/staff_queues_screen.dart' show WorkQueueView;
+import 'legal_entity_form.dart';
 
 /// Finance work for Refund Officers, Finance Managers and the CFO. A tab appears only for what /me allows; every row
 /// shows only the actions the server computed for this person (approval limit, never one's own refund, a batch's
@@ -21,6 +22,7 @@ class FinanceScreen extends StatelessWidget {
     final tabs = <(String, String, Widget)>[
       if (account.canViewRefundQueue) ('refunds', 'คำขอคืนเงิน', const _RefundsTab()),
       if (account.canViewSettlements) ('settlements', 'รอบจ่ายพาร์ตเนอร์', const _SettlementsTab()),
+      if (account.canManageLegalEntities) ('entity', 'นิติบุคคล Sabai', const LegalEntityForm()),
     ];
     if (tabs.isEmpty) {
       return Scaffold(appBar: AppBar(title: const Text('การเงิน')), body: const Center(child: Text('บัญชีนี้ไม่มีงานการเงิน', key: Key('noFinance'))));
@@ -283,6 +285,7 @@ class _SettlementsTabState extends State<_SettlementsTab> {
       itemBuilder: (context, s) {
         final busy = c.busyId != null;
         final small = Theme.of(context).textTheme.bodySmall;
+        final canManageEntities = context.read<AppState>().account.canManageLegalEntities;
         return Card(
           key: Key('settlement-${s.id}'),
           child: Padding(
@@ -298,6 +301,21 @@ class _SettlementsTabState extends State<_SettlementsTab> {
               if (s.onHoldReason != null) Text('พักไว้: ${s.onHoldReason}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
               if (s.commissionInvoiceNo != null)
                 Text('ใบกำกับภาษีค่าคอมมิชชัน ${s.commissionInvoiceNo}', key: Key('settlement-${s.id}-invoice'), style: small),
+              if (canManageEntities)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: Key('settlement-${s.id}-entity'),
+                    icon: const Icon(Icons.business_outlined, size: 18),
+                    label: const Text('ข้อมูลนิติบุคคลของร้าน'),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => Scaffold(
+                        appBar: AppBar(title: Text('นิติบุคคล: ${s.partnerName}')),
+                        body: LegalEntityForm(partnerId: s.partnerId),
+                      ),
+                    )),
+                  ),
+                ),
               if (s.actions.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

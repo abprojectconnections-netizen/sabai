@@ -555,6 +555,32 @@ class HttpRepository implements AppRepository {
     await _request('/portal/settlements/${Uri.encodeComponent(id)}/$path', method: 'POST', auth: true);
   }
 
+  String _legalEntityPath(String? partnerId) =>
+      partnerId == null ? '/portal/legal-entities/platform' : '/portal/partners/${Uri.encodeComponent(partnerId)}/legal-entity';
+
+  LegalEntity _toLegalEntity(dynamic data) {
+    if (data is! Map<String, dynamic>) throw const ApiError(code: 'BAD_RESPONSE', message: 'legal entity payload is invalid');
+    return LegalEntity.fromJson(data);
+  }
+
+  @override
+  Future<LegalEntity?> legalEntity({String? partnerId}) async {
+    try {
+      return _toLegalEntity(await _request(_legalEntityPath(partnerId), auth: true));
+    } on ApiError catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<LegalEntity> saveLegalEntity(LegalEntityInput input, {String? partnerId}) async =>
+      _toLegalEntity(await _request(_legalEntityPath(partnerId), method: 'PUT', body: input.toJson(), auth: true));
+
+  @override
+  Future<LegalEntity> verifyLegalEntity(String id) async =>
+      _toLegalEntity(await _request('/portal/legal-entities/${Uri.encodeComponent(id)}/verify', method: 'POST', auth: true));
+
   @override
   Future<List<PartnerMembership>> partnerMemberships() async {
     final data = await _request('/partner/me', auth: true);

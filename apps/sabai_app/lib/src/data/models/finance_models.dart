@@ -134,3 +134,80 @@ class FinanceSettlement {
         commissionInvoiceNo: _opt(j['commission_invoice_no']),
       );
 }
+
+/// Whether [s] is a 13-digit Thai tax ID with a valid check digit (the server checks the same).
+bool isValidThaiTaxId(String s) {
+  if (!RegExp(r'^[0-9]{13}$').hasMatch(s)) return false;
+  var sum = 0;
+  for (var i = 0; i < 12; i++) {
+    sum += (s.codeUnitAt(i) - 48) * (13 - i);
+  }
+  return (11 - sum % 11) % 10 == s.codeUnitAt(12) - 48;
+}
+
+/// The tax identity of Sabai (PLATFORM) or of a partner (design 0006). The tax ID is never sent back in full.
+class LegalEntity {
+  const LegalEntity({
+    required this.id,
+    required this.entityType,
+    required this.legalName,
+    required this.verificationStatus,
+    this.taxIdLast4,
+    this.branchCode,
+    this.address,
+    this.vatRegistered = false,
+    this.vatEffectiveFrom,
+  });
+
+  final String id;
+  final String entityType;
+  final String legalName;
+  final String? taxIdLast4;
+  final String? branchCode;
+  final String? address;
+  final bool vatRegistered;
+  final String? vatEffectiveFrom;
+  final String verificationStatus;
+
+  bool get verified => verificationStatus == 'VERIFIED';
+
+  factory LegalEntity.fromJson(Map<String, dynamic> j) => LegalEntity(
+        id: (j['id'] ?? '').toString(),
+        entityType: (j['entity_type'] ?? '').toString(),
+        legalName: (j['legal_name'] ?? '').toString(),
+        verificationStatus: (j['verification_status'] ?? '').toString(),
+        taxIdLast4: _opt(j['tax_id_last4']),
+        branchCode: _opt(j['branch_code']),
+        address: _opt(j['registered_address']),
+        vatRegistered: j['vat_registered'] == true,
+        vatEffectiveFrom: _opt(j['vat_effective_from']),
+      );
+}
+
+/// What finance types in to record or change a legal entity (PUT body).
+class LegalEntityInput {
+  const LegalEntityInput({
+    required this.legalName,
+    required this.taxId,
+    required this.address,
+    this.branchCode = '00000',
+    this.vatRegistered = false,
+    this.vatEffectiveFrom,
+  });
+
+  final String legalName;
+  final String taxId;
+  final String branchCode;
+  final String address;
+  final bool vatRegistered;
+  final String? vatEffectiveFrom;
+
+  Map<String, dynamic> toJson() => {
+        'legal_name': legalName,
+        'tax_id': taxId,
+        'branch_code': branchCode,
+        'registered_address': address,
+        'vat_registered': vatRegistered,
+        if (vatRegistered && vatEffectiveFrom != null) 'vat_effective_from': vatEffectiveFrom,
+      };
+}
