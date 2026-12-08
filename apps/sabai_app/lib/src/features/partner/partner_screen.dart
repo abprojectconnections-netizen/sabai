@@ -273,6 +273,8 @@ class _SettlementsTabState extends State<_SettlementsTab> {
             Text('ยอดขาย ${_baht(s.grossSales)} − ค่าคอมมิชชัน ${_baht(s.commissionTotal)} − ค่าธรรมเนียม ${_baht(s.feesTotal)} − คืนเงิน ${_baht(s.refundsTotal)}', style: small),
             Text('ยอดที่ร้านได้รับ ${_baht(s.netAmount)}', key: Key('psettlement-${s.id}-net'), style: Theme.of(context).textTheme.titleSmall),
             if (s.paidAt != null) Text('โอนเมื่อ ${formatDate(s.paidAt!)}', style: small),
+            if (s.commissionInvoiceNo != null)
+              Text('ใบกำกับภาษีค่าคอมมิชชันจาก Sabai: ${s.commissionInvoiceNo}', key: Key('psettlement-${s.id}-invoice'), style: small),
             if (s.onHoldReason != null) Text('พักไว้: ${s.onHoldReason}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ]),
         ),

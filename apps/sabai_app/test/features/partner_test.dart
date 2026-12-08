@@ -84,6 +84,8 @@ void main() {
     expect(find.byKey(const Key('ptab-products')), findsNothing);
     expect(find.byKey(const Key('ptab-bookings')), findsNothing);
     expect(find.byKey(const Key('psettlement-mock-ps-1')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('psettlement-mock-ps-1-invoice'))).data, 'ใบกำกับภาษีค่าคอมมิชชันจาก Sabai: CI2029-000001');
+    expect(find.byKey(const Key('psettlement-mock-ps-2-invoice')), findsNothing, reason: 'not paid yet: no invoice');
   });
 
   test('mock scopes like the server: other partners are 404, non-partners 403', () async {

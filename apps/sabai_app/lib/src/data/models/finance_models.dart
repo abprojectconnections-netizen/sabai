@@ -91,6 +91,8 @@ class FinanceSettlement {
     required this.createdAt,
     this.onHoldReason,
     this.actions = const [],
+    this.commissionInvoiceId,
+    this.commissionInvoiceNo,
   });
 
   final String id;
@@ -108,6 +110,9 @@ class FinanceSettlement {
   final String? onHoldReason;
   final String createdAt;
   final List<String> actions;
+  /// Sabai's commission tax invoice for this batch once issued (design 0006); null before.
+  final String? commissionInvoiceId;
+  final String? commissionInvoiceNo;
 
   factory FinanceSettlement.fromJson(Map<String, dynamic> j) => FinanceSettlement(
         id: (j['id'] ?? '').toString(),
@@ -125,5 +130,7 @@ class FinanceSettlement {
         onHoldReason: _opt(j['on_hold_reason']),
         createdAt: (j['created_at'] ?? '').toString(),
         actions: _strings(j['actions']),
+        commissionInvoiceId: _opt(j['commission_invoice_id']),
+        commissionInvoiceNo: _opt(j['commission_invoice_no']),
       );
 }

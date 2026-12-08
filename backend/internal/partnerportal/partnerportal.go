@@ -287,6 +287,9 @@ type settlement struct {
 	Status     string  `json:"status"`
 	OnHold     *string `json:"on_hold_reason"`
 	PaidAt     *string `json:"paid_at"`
+	// Sabai's commission tax invoice for this batch, once issued (print: /partner/:pid/tax-documents/:id/print).
+	CommissionInvoiceID *string `json:"commission_invoice_id"`
+	CommissionInvoiceNo *string `json:"commission_invoice_no"`
 }
 
 func settlements(db *sql.DB) gin.HandlerFunc {
@@ -308,8 +311,9 @@ func settlements(db *sql.DB) gin.HandlerFunc {
 		rows, err := db.QueryContext(ctx, `SELECT s.id, DATE_FORMAT(s.period_from, '%Y-%m-%d'), DATE_FORMAT(s.period_to, '%Y-%m-%d'), s.currency_code,
 			CAST(s.gross_sales AS CHAR), CAST(s.commission_total AS CHAR), CAST(s.fees_total AS CHAR), CAST(s.refunds_total AS CHAR),
 			CAST(s.net_amount AS CHAR), s.status, s.on_hold_reason,
-			(SELECT DATE_FORMAT(MAX(po.updated_at), `+dbtime.SQLDateTime+`) FROM partner_payouts po WHERE po.batch_id = s.id AND po.status = 'PAID')
-			FROM partner_settlement_batches s WHERE s.partner_id = ? ORDER BY s.period_to DESC, s.id DESC LIMIT ? OFFSET ?`, pid, limit, offset)
+			(SELECT DATE_FORMAT(MAX(po.updated_at), `+dbtime.SQLDateTime+`) FROM partner_payouts po WHERE po.batch_id = s.id AND po.status = 'PAID'),
+			t.id, t.document_no
+			FROM partner_settlement_batches s LEFT JOIN tax_documents t ON t.commission_batch_key = s.id WHERE s.partner_id = ? ORDER BY s.period_to DESC, s.id DESC LIMIT ? OFFSET ?`, pid, limit, offset)
 		if err != nil {
 			apiresponse.Internal(c)
 			return
@@ -318,7 +322,7 @@ func settlements(db *sql.DB) gin.HandlerFunc {
 		items := []settlement{}
 		for rows.Next() {
 			var s settlement
-			if err := rows.Scan(&s.ID, &s.PeriodFrom, &s.PeriodTo, &s.Currency, &s.Gross, &s.Commission, &s.Fees, &s.Refunds, &s.Net, &s.Status, &s.OnHold, &s.PaidAt); err != nil {
+			if err := rows.Scan(&s.ID, &s.PeriodFrom, &s.PeriodTo, &s.Currency, &s.Gross, &s.Commission, &s.Fees, &s.Refunds, &s.Net, &s.Status, &s.OnHold, &s.PaidAt, &s.CommissionInvoiceID, &s.CommissionInvoiceNo); err != nil {
 				apiresponse.Internal(c)
 				return
 			}

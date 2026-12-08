@@ -182,7 +182,7 @@ abstract class AppRepository {
   /// PATCH /partner/{pid}/availability/{aid}: change capacity and/or price of one future day; audited by the server.
   Future<PartnerAvailabilityDay> updatePartnerAvailability(String partnerId, String availabilityId, {int? quantityTotal, String? basePrice});
 
-  /// POST /portal/settlements/{id}/review|approve|payout.
+  /// POST /portal/settlements/{id}/review|approve|payout|commission-invoice (action `commission_invoice`).
   Future<void> settlementAction({required String id, required String action});
 
   /// user.manage. [query] is a literal e-mail substring; [status] is '' (all), ACTIVE or SUSPENDED.

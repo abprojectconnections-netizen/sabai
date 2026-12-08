@@ -89,7 +89,7 @@ func TestTaxDocumentIssuerGateAndImmutability(t *testing.T) {
 
 func TestDocumentSequenceIsGapFree(t *testing.T) {
 	ent, seq := uuid.NewString(), uuid.NewString()
-	mustOK(t, "entity", "INSERT INTO legal_entities (id, created_at, entity_type, legal_name) VALUES (?, "+now+", 'PLATFORM', 'Sabai Co.')", ent)
+	mustOK(t, "entity", "INSERT INTO legal_entities (id, created_at, entity_type, legal_name) VALUES (?, "+now+", 'PARTNER', 'Sequence test entity')", ent) // only one PLATFORM entity may exist (000024)
 	mustOK(t, "sequence", "INSERT INTO document_sequences (id, issuer_entity_id, series, last_number, updated_at) VALUES (?, ?, 'INV', 0, "+now+")", seq, ent)
 	mustFail(t, "skipping a number", "exactly one", "UPDATE document_sequences SET last_number = 5 WHERE id = ?", seq)
 	mustFail(t, "going backwards", "exactly one", "UPDATE document_sequences SET last_number = last_number - 1 WHERE id = ?", seq)

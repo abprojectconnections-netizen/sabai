@@ -106,6 +106,44 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const Key('settlement-mock-batch-1-status'))).data, 'รออนุมัติ');
   });
 
+  testWidgets('settlements: a paid batch gets one commission tax invoice', (tester) async {
+    await _signIn(tester, 'finance@example.com');
+    await _openFinance(tester);
+    await tester.tap(find.byKey(const Key('ftab-settlements')));
+    await tester.pumpAndSettle();
+    final issue = find.byKey(const Key('settlement-mock-batch-3-commission_invoice'));
+    await tester.ensureVisible(issue);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settlement-mock-batch-3-invoice')), findsNothing);
+    await tester.tap(issue);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('financeConfirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('ออกใบกำกับภาษีแล้ว'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('settlement-mock-batch-3-invoice'))).data, 'ใบกำกับภาษีค่าคอมมิชชัน CI2029-000001');
+    expect(find.byKey(const Key('settlement-mock-batch-3-commission_invoice')), findsNothing, reason: 'issued once');
+  });
+
+  test('HTTP: commission_invoice posts to the hyphenated endpoint; unknown actions are refused', () async {
+    final seen = <String>[];
+    final repo = HttpRepository(
+      baseUrl: 'https://api.example.test',
+      mode: ApiMode.beta,
+      client: MockClient((req) async {
+        if (req.url.path == '/auth/login') {
+          return _json(200, {'data': {'access_token': 'tok', 'token_type': 'Bearer', 'user': {'id': 'u', 'email': 'a@b.c', 'display_name': 'A'}}});
+        }
+        seen.add('${req.method} ${req.url.path}');
+        return _json(201, {'data': {'id': 'd1', 'document_no': 'CI2026-000001'}});
+      }),
+    );
+    await repo.login(email: 'a@b.c', password: 'password1');
+    await repo.settlementAction(id: 'b1', action: 'commission_invoice');
+    expect(seen, ['POST /portal/settlements/b1/commission-invoice']);
+    await expectLater(repo.settlementAction(id: 'b1', action: 'delete'), throwsA(isA<ApiError>()));
+    expect(seen, hasLength(1));
+  });
+
   test('mock enforces the same rules as the server', () async {
     final officer = MockRepository();
     await officer.login(email: 'refund@example.com', password: 'password123');

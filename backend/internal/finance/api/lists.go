@@ -58,6 +58,9 @@ type settlementRow struct {
 	Actions     []string `json:"actions"`
 	createdBy   string
 	reviewedBy  string
+	// Sabai's commission tax invoice for this batch, once issued (design 0006)
+	CommissionInvoiceID *string `json:"commission_invoice_id"`
+	CommissionInvoiceNo *string `json:"commission_invoice_no"`
 }
 
 func listFilter(c *gin.Context, column string, where *[]string, args *[]any) bool {
@@ -193,8 +196,8 @@ func listSettlements(db *sql.DB) gin.HandlerFunc {
 		rows, err := db.QueryContext(ctx, `SELECT s.id, s.partner_id, COALESCE(pt.legal_name, ''), DATE_FORMAT(s.period_from, '%Y-%m-%d'),
 			DATE_FORMAT(s.period_to, '%Y-%m-%d'), s.currency_code, CAST(s.gross_sales AS CHAR), CAST(s.commission_total AS CHAR),
 			CAST(s.fees_total AS CHAR), CAST(s.refunds_total AS CHAR), CAST(s.net_amount AS CHAR), s.status, s.on_hold_reason,
-			COALESCE(s.created_by, ''), COALESCE(s.reviewed_by, ''), DATE_FORMAT(s.created_at, `+dbtime.SQLDateTime+`)
-			FROM partner_settlement_batches s LEFT JOIN partners pt ON pt.id = s.partner_id
+			COALESCE(s.created_by, ''), COALESCE(s.reviewed_by, ''), DATE_FORMAT(s.created_at, `+dbtime.SQLDateTime+`), t.id, t.document_no
+			FROM partner_settlement_batches s LEFT JOIN partners pt ON pt.id = s.partner_id LEFT JOIN tax_documents t ON t.commission_batch_key = s.id
 			WHERE `+cond+` ORDER BY s.period_to DESC, s.id DESC LIMIT ? OFFSET ?`, append(append([]any{}, args...), limit, offset)...)
 		if err != nil {
 			apiresponse.Internal(c)
@@ -205,7 +208,7 @@ func listSettlements(db *sql.DB) gin.HandlerFunc {
 		for rows.Next() {
 			var r settlementRow
 			if err := rows.Scan(&r.ID, &r.PartnerID, &r.PartnerName, &r.PeriodFrom, &r.PeriodTo, &r.Currency, &r.Gross, &r.Commission,
-				&r.Fees, &r.Refunds, &r.Net, &r.Status, &r.OnHold, &r.createdBy, &r.reviewedBy, &r.CreatedAt); err != nil {
+				&r.Fees, &r.Refunds, &r.Net, &r.Status, &r.OnHold, &r.createdBy, &r.reviewedBy, &r.CreatedAt, &r.CommissionInvoiceID, &r.CommissionInvoiceNo); err != nil {
 				apiresponse.Internal(c)
 				return
 			}
@@ -235,6 +238,11 @@ func settlementActions(r settlementRow, p auth.Principal) []string {
 	case "APPROVED", "FAILED":
 		if p.Permissions["settlement.approve"] {
 			actions = append(actions, "payout")
+		}
+	case "PAID":
+		// Sabai's commission tax invoice (design 0006); once issued the row carries its number instead
+		if p.Permissions["tax_document.issue"] && r.CommissionInvoiceID == nil && r.Commission != "0.00" && !strings.HasPrefix(r.Commission, "-") {
+			actions = append(actions, "commission_invoice")
 		}
 	}
 	return actions

@@ -549,10 +549,10 @@ class HttpRepository implements AppRepository {
 
   @override
   Future<void> settlementAction({required String id, required String action}) async {
-    if (!const {'review', 'approve', 'payout'}.contains(action)) {
-      throw const ApiError(code: 'VALIDATION_ERROR', message: 'unknown settlement action');
-    }
-    await _request('/portal/settlements/${Uri.encodeComponent(id)}/$action', method: 'POST', auth: true);
+    const paths = {'review': 'review', 'approve': 'approve', 'payout': 'payout', 'commission_invoice': 'commission-invoice'};
+    final path = paths[action];
+    if (path == null) throw const ApiError(code: 'VALIDATION_ERROR', message: 'unknown settlement action');
+    await _request('/portal/settlements/${Uri.encodeComponent(id)}/$path', method: 'POST', auth: true);
   }
 
   @override
