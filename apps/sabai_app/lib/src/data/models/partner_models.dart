@@ -148,6 +148,7 @@ class PartnerSettlement {
     required this.status,
     this.onHoldReason,
     this.paidAt,
+    this.commissionInvoiceNo,
   });
 
   final String id;
@@ -161,6 +162,8 @@ class PartnerSettlement {
   final String status;
   final String? onHoldReason;
   final String? paidAt;
+  /// Number of Sabai's commission tax invoice for this batch (design 0006), once issued.
+  final String? commissionInvoiceNo;
 
   factory PartnerSettlement.fromJson(Map<String, dynamic> j) => PartnerSettlement(
         id: _s(j['id']),
@@ -174,6 +177,7 @@ class PartnerSettlement {
         status: _s(j['status']),
         onHoldReason: _opt(j['on_hold_reason']),
         paidAt: _opt(j['paid_at']),
+        commissionInvoiceNo: _opt(j['commission_invoice_no']),
       );
 }
 

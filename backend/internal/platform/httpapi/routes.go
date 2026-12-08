@@ -18,10 +18,12 @@ import (
 	financeapi "github.com/travel-super-app/backend/internal/finance/api"
 	"github.com/travel-super-app/backend/internal/finance/payment"
 	"github.com/travel-super-app/backend/internal/finance/safety"
+	"github.com/travel-super-app/backend/internal/finance/taxdoc"
 	"github.com/travel-super-app/backend/internal/flags"
 	"github.com/travel-super-app/backend/internal/notification"
 	"github.com/travel-super-app/backend/internal/partnerportal"
 	"github.com/travel-super-app/backend/internal/platform/apiresponse"
+	"github.com/travel-super-app/backend/internal/platform/fieldcrypt"
 	"github.com/travel-super-app/backend/internal/platform/ratelimit"
 	"github.com/travel-super-app/backend/internal/platform/server"
 	"github.com/travel-super-app/backend/internal/portal"
@@ -111,11 +113,18 @@ func RegisterRoutesWith(router *gin.Engine, db *sql.DB, jwtSecret string, cfg sa
 	community.RegisterStaffRoutes(portalRoutes, community.NewService(db))
 	financeapi.RegisterStaff(portalRoutes, financeapi.Deps{DB: db, Cfg: cfg, Provider: provider})
 	financeapi.RegisterLists(portalRoutes, db)
+	keys, err := fieldcrypt.FromEnv()
+	if err != nil {
+		log.Fatalf("FIELD_ENCRYPTION_KEYS: %v", err)
+	}
+	taxDocs := taxdoc.NewService(db, keys)
+	financeapi.RegisterTaxDocs(portalRoutes, taxDocs)
 	adminRoutes := secured.Group("/admin")
 	adminRoutes.Use(auth.RequirePermission("role.request", "role.approve", "role.approve.financial"))
 	admin.RegisterRoutes(adminRoutes, db)
 	admin.RegisterConsoleRoutes(secured.Group("/admin"), db)
 	partnerportal.RegisterRoutes(secured, db)
+	partnerportal.RegisterTaxDocuments(secured, db, taxDocs)
 }
 
 // envInt reads a non-negative integer from the environment, falling back to def when it is unset or invalid.

@@ -251,6 +251,12 @@ class _SettlementsTabState extends State<_SettlementsTab> {
     final (title, detail, label, done) = switch (action) {
       'review' => ('ยืนยันว่าตรวจแล้ว?', 'รอบ ${s.periodFrom} – ${s.periodTo} ของ ${s.partnerName} ยอดสุทธิ $net ผู้อนุมัติต้องเป็นคนละคนกับคุณ', 'ตรวจแล้ว', 'บันทึกการตรวจแล้ว'),
       'approve' => ('อนุมัติรอบจ่าย?', 'อนุมัติยอดสุทธิ $net ให้ ${s.partnerName}', 'อนุมัติ', 'อนุมัติแล้ว'),
+      'commission_invoice' => (
+          'ออกใบกำกับภาษีค่าคอมมิชชัน?',
+          'Sabai ออกใบกำกับภาษีค่าคอมมิชชัน ${_baht(s.commissionTotal)} (รวม VAT) ให้ ${s.partnerName} ออกแล้วแก้ไขหรือลบไม่ได้',
+          'ออกใบกำกับภาษี',
+          'ออกใบกำกับภาษีแล้ว'
+        ),
       _ => ('โอนเงินให้พาร์ตเนอร์?', 'โอน $net เข้าบัญชีที่ยืนยันแล้วของ ${s.partnerName}', 'โอนเงิน', 'ส่งคำสั่งโอนแล้ว'),
     };
     return _confirmThen(context,
@@ -290,6 +296,8 @@ class _SettlementsTabState extends State<_SettlementsTab> {
               Text('ยอดขาย ${_baht(s.grossSales)} − ค่าคอมมิชชัน ${_baht(s.commissionTotal)} − ค่าธรรมเนียม ${_baht(s.feesTotal)} − คืนเงิน ${_baht(s.refundsTotal)}', style: small),
               Text('ยอดสุทธิ ${_baht(s.netAmount)}', key: Key('settlement-${s.id}-net'), style: Theme.of(context).textTheme.titleSmall),
               if (s.onHoldReason != null) Text('พักไว้: ${s.onHoldReason}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              if (s.commissionInvoiceNo != null)
+                Text('ใบกำกับภาษีค่าคอมมิชชัน ${s.commissionInvoiceNo}', key: Key('settlement-${s.id}-invoice'), style: small),
               if (s.actions.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -298,7 +306,12 @@ class _SettlementsTabState extends State<_SettlementsTab> {
                       FilledButton(
                         key: Key('settlement-${s.id}-$a'),
                         onPressed: busy ? null : () => _act(s, a),
-                        child: Text(switch (a) { 'review' => 'ตรวจแล้ว', 'approve' => 'อนุมัติ', _ => 'โอนเงิน' }),
+                        child: Text(switch (a) {
+                          'review' => 'ตรวจแล้ว',
+                          'approve' => 'อนุมัติ',
+                          'commission_invoice' => 'ออกใบกำกับภาษี',
+                          _ => 'โอนเงิน'
+                        }),
                       ),
                   ]),
                 ),

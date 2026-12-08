@@ -52,6 +52,7 @@ func TestMain(m *testing.M) {
 	}
 	// Tests register hundreds of users from one address; the sign-in limiter has its own tests.
 	os.Setenv("AUTH_RATE_LIMIT_PER_MIN", "0")
+	os.Setenv("FIELD_ENCRYPTION_KEYS", "it1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=") // test-only key (32 ASCII bytes)
 	gin.SetMode(gin.TestMode)
 	router = gin.New()
 	httpapi.RegisterRoutesWith(router, db, secret, safety.Config{PaymentProvider: "mock", SupplierMode: "mock", Enabled: true, Environment: "dev"}, mockPSP)

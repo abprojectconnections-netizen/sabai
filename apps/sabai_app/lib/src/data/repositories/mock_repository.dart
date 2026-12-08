@@ -534,7 +534,8 @@ class MockRepository implements AppRepository {
     }
     if (_email.startsWith('finance@')) {
       return const AccountInfo(
-          roles: ['FINANCE_MANAGER'], permissions: ['portal.read', 'refund.review', 'refund.approve', 'settlement.review', 'settlement.approve']);
+          roles: ['FINANCE_MANAGER'],
+          permissions: ['portal.read', 'refund.review', 'refund.approve', 'settlement.review', 'settlement.approve', 'legal_entity.manage', 'tax_document.issue']);
     }
     return const AccountInfo(roles: ['CUSTOMER']);
   }
@@ -892,7 +893,7 @@ class MockRepository implements AppRepository {
     _partnerScope(partnerId, (m) => m.canFinance);
     return _page(const [
       PartnerSettlement(id: 'mock-ps-2', periodFrom: '2029-12-01', periodTo: '2029-12-31', grossSales: '29000.00', commissionTotal: '1450.00', feesTotal: '0.00', refundsTotal: '0.00', netAmount: '27550.00', status: 'UNDER_REVIEW'),
-      PartnerSettlement(id: 'mock-ps-1', periodFrom: '2029-11-01', periodTo: '2029-11-30', grossSales: '18000.00', commissionTotal: '900.00', feesTotal: '0.00', refundsTotal: '1000.00', netAmount: '16100.00', status: 'PAID', paidAt: '2029-12-08T03:00:00Z'),
+      PartnerSettlement(id: 'mock-ps-1', periodFrom: '2029-11-01', periodTo: '2029-11-30', grossSales: '18000.00', commissionTotal: '900.00', feesTotal: '0.00', refundsTotal: '1000.00', netAmount: '16100.00', status: 'PAID', paidAt: '2029-12-08T03:00:00Z', commissionInvoiceNo: 'CI2029-000001'),
     ], offset, limit);
   }
 
@@ -1008,7 +1009,9 @@ class MockRepository implements AppRepository {
   final List<Map<String, Object?>> _mockSettlements = [
     {'id': 'mock-batch-1', 'partner': 'ตัวอย่างทัวร์แอนด์เทรเวล', 'from': '2029-12-01', 'to': '2029-12-31', 'gross': '29000.00', 'commission': '1450.00', 'refunds': '0.00', 'net': '27550.00', 'status': 'CALCULATED', 'createdBy': 'system', 'reviewedBy': null},
     {'id': 'mock-batch-2', 'partner': 'สมุยไดฟ์ (ข้อมูลทดสอบ)', 'from': '2029-12-01', 'to': '2029-12-31', 'gross': '12000.00', 'commission': '600.00', 'refunds': '1000.00', 'net': '10400.00', 'status': 'UNDER_REVIEW', 'createdBy': 'system', 'reviewedBy': 'other-reviewer@example.com'},
+    {'id': 'mock-batch-3', 'partner': 'ตัวอย่างทัวร์แอนด์เทรเวล', 'from': '2029-11-01', 'to': '2029-11-30', 'gross': '18000.00', 'commission': '1800.00', 'refunds': '0.00', 'net': '16200.00', 'status': 'PAID', 'createdBy': 'system', 'reviewedBy': 'other-reviewer@example.com'},
   ];
+  int _mockInvoiceNo = 0;
 
   String? _mockApprovalLimit(AccountInfo a) {
     if (a.roles.contains('CFO_CEO')) return '';
@@ -1066,11 +1069,13 @@ class MockRepository implements AppRepository {
     if (st == 'CALCULATED' && perms.contains('settlement.review')) actions.add('review');
     if (st == 'UNDER_REVIEW' && perms.contains('settlement.approve') && s['createdBy'] != _email && s['reviewedBy'] != _email) actions.add('approve');
     if ((st == 'APPROVED' || st == 'FAILED') && perms.contains('settlement.approve')) actions.add('payout');
+    if (st == 'PAID' && perms.contains('tax_document.issue') && s['invoiceNo'] == null) actions.add('commission_invoice');
     return FinanceSettlement(
       id: s['id']! as String, partnerId: 'partner-${s['id']}', partnerName: s['partner']! as String, periodFrom: s['from']! as String,
       periodTo: s['to']! as String, currency: 'THB', grossSales: s['gross']! as String, commissionTotal: s['commission']! as String,
       feesTotal: '0.00', refundsTotal: s['refunds']! as String, netAmount: s['net']! as String, status: st! as String,
       createdAt: '2030-01-02T01:00:00Z', actions: actions,
+      commissionInvoiceId: s['invoiceNo'] == null ? null : 'mock-doc-${s['id']}', commissionInvoiceNo: s['invoiceNo'] as String?,
     );
   }
 
@@ -1099,6 +1104,8 @@ class MockRepository implements AppRepository {
         s['status'] = 'APPROVED';
       case 'payout':
         s['status'] = 'PAID';
+      case 'commission_invoice':
+        s['invoiceNo'] = 'CI2029-${(++_mockInvoiceNo).toString().padLeft(6, '0')}';
     }
   }
 

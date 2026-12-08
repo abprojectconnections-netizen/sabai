@@ -977,7 +977,7 @@ paths:
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:
-        '200': { description: "data: { items: [{id, period_from, period_to, currency, gross_sales, commission_total, fees_total, refunds_total, net_amount, status, on_hold_reason, paid_at}], total, limit, offset }" }
+        '200': { description: "data: { items: [{id, period_from, period_to, currency, gross_sales, commission_total, fees_total, refunds_total, net_amount, status, on_hold_reason, paid_at, commission_invoice_id, commission_invoice_no}], total, limit, offset }" }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /portal/refunds:
@@ -1001,14 +1001,15 @@ paths:
       summary: "FINANCE: partner settlement batches (needs settlement.review or settlement.approve)"
       description: >-
         Newest period first. `actions` for THIS caller: review (CALCULATED), approve (UNDER_REVIEW, only for someone
-        who neither created nor reviewed the batch), payout (APPROVED or FAILED).
+        who neither created nor reviewed the batch), payout (APPROVED or FAILED), commission_invoice (PAID, positive
+        commission, no invoice yet, needs `tax_document.issue`).
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: status, in: query, schema: { type: string, pattern: '^[A-Za-z_]{1,30}$' } }
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:
-        '200': { description: "data: { items: [{id, partner_id, partner_name, period_from, period_to, currency, gross_sales, commission_total, fees_total, refunds_total, net_amount, status, on_hold_reason, created_at, actions}], total, limit, offset }" }
+        '200': { description: "data: { items: [{id, partner_id, partner_name, period_from, period_to, currency, gross_sales, commission_total, fees_total, refunds_total, net_amount, status, on_hold_reason, created_at, actions, commission_invoice_id, commission_invoice_no}], total, limit, offset }" }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /portal/refunds/{id}/approve:
@@ -1101,6 +1102,98 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Wrong state" }
         '503': { $ref: '#/components/responses/FinancialDisabled' }
+  /portal/legal-entities/platform:
+    get:
+      summary: "Sabai's own legal entity (requires `legal_entity.manage`); the tax ID is shown as its last four digits"
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: "data: LegalEntity" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: "Record or change Sabai's legal entity (requires `legal_entity.manage`). Any change resets it to UNVERIFIED"
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LegalEntityInput' } } } }
+      responses:
+        '200': { description: "data: LegalEntity" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { description: "FIELD_ENCRYPTION_KEYS is not configured (error.code FEATURE_DISABLED)" }
+  /portal/partners/{id}/legal-entity:
+    get:
+      summary: "A partner's legal entity (requires `legal_entity.manage`)"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: "data: LegalEntity" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: "Record or change a partner's legal entity and link it to the partner (requires `legal_entity.manage`)"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LegalEntityInput' } } } }
+      responses:
+        '200': { description: "data: LegalEntity" }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: "FIELD_ENCRYPTION_KEYS is not configured (error.code FEATURE_DISABLED)" }
+  /portal/legal-entities/{id}/verify:
+    post:
+      summary: "Verify a legal entity against its registration documents (requires `legal_entity.manage`; never the person who last changed it)"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: "data: LegalEntity (VERIFIED)" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Not waiting for verification" }
+  /portal/settlements/{id}/commission-invoice:
+    post:
+      summary: "Issue Sabai's commission tax invoice to the partner for a PAID batch (requires `tax_document.issue`; design 0006)"
+      description: >-
+        Idempotent: one invoice per batch (201 the first time, 200 with the same document afterwards). The batch's
+        commission includes VAT; the invoice splits it into taxable value and VAT at the rate in force on the
+        Bangkok issue date. Numbers are consecutive per calendar year (CI2026-000001). Tax IDs are masked in JSON.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '201': { description: "data: TaxDocument (issued now)" }
+        '200': { description: "data: TaxDocument (already issued)" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Batch not PAID, no commission, Sabai's or the partner's legal entity not verified (Sabai's also not VAT-registered), or no VAT rate in force" }
+  /portal/tax-documents/{id}:
+    get:
+      summary: "A commission tax invoice (requires `tax_document.issue`, `settlement.review`, `settlement.approve` or `audit.read`); tax IDs masked"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: "data: TaxDocument" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /portal/tax-documents/{id}/print:
+    get:
+      summary: "Printable HTML of a commission tax invoice with full tax IDs (same permissions as above)"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: "text/html; print or save as PDF from the browser", content: { text/html: { schema: { type: string } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: "FIELD_ENCRYPTION_KEYS is not configured (error.code FEATURE_DISABLED)" }
+  /partner/{pid}/tax-documents/{id}/print:
+    get:
+      summary: "PARTNER: printable commission tax invoice Sabai issued to this partner (owner or PARTNER_FINANCE)"
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pid, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200': { description: "text/html", content: { text/html: { schema: { type: string } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /admin/role-requests:
     post:
       summary: Request a role change (requires `role.request`); roles are never assigned directly
@@ -1148,6 +1241,65 @@ components:
     Unauthorized: { description: "Missing, invalid or expired token (error.code UNAUTHORIZED)" }
     NotFound: { description: "Not found, or owned by another user (error.code NOT_FOUND)" }
   schemas:
+    LegalEntityInput:
+      type: object
+      required: [legal_name, tax_id, registered_address]
+      properties:
+        legal_name: { type: string, maxLength: 255 }
+        tax_id: { type: string, description: "13-digit Thai tax ID with a valid check digit; stored encrypted" }
+        branch_code: { type: string, pattern: '^[0-9]{5}$', default: "00000", description: "00000 = head office" }
+        registered_address: { type: string, maxLength: 1000 }
+        vat_registered: { type: boolean }
+        vat_effective_from: { type: string, format: date, description: "Required when vat_registered" }
+    LegalEntity:
+      type: object
+      properties:
+        id: { type: string }
+        entity_type: { type: string, enum: [PLATFORM, PARTNER] }
+        legal_name: { type: string }
+        tax_id_last4: { type: string, nullable: true }
+        branch_code: { type: string, nullable: true }
+        registered_address: { type: string, nullable: true }
+        vat_registered: { type: boolean }
+        vat_effective_from: { type: string, format: date, nullable: true }
+        verification_status: { type: string, enum: [UNVERIFIED, VERIFIED, REJECTED] }
+        updated_by: { type: string, nullable: true }
+        verified_by: { type: string, nullable: true }
+    TaxDocument:
+      type: object
+      properties:
+        id: { type: string }
+        document_type: { type: string, enum: [COMMISSION_INVOICE] }
+        document_no: { type: string, example: CI2026-000001 }
+        status: { type: string, enum: [ISSUED, VOIDED] }
+        issued_at: { type: string, format: date-time }
+        issue_date: { type: string, format: date, description: "Bangkok date printed on the document" }
+        issuer: { $ref: '#/components/schemas/TaxParty' }
+        recipient: { $ref: '#/components/schemas/TaxParty' }
+        taxable_amount: { type: string }
+        vat_amount: { type: string }
+        total_amount: { type: string }
+        currency_code: { type: string }
+        settlement_batch_id: { type: string }
+        partner_id: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              description: { type: string }
+              quantity: { type: string }
+              unit_price: { type: string }
+              taxable_amount: { type: string }
+              vat_amount: { type: string }
+              vat_rate: { type: string }
+    TaxParty:
+      type: object
+      properties:
+        name: { type: string }
+        tax_id: { type: string, description: "Masked (*********1234) in JSON; full only on the printable page" }
+        branch_code: { type: string }
+        address: { type: string }
     RegisterRequest:
       type: object
       required: [email, password]
