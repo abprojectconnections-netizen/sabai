@@ -1,6 +1,6 @@
 # 0004 — Open decisions for Legal, Finance and the PSP
 
-Status: **mostly decided (owner, 2026-12-07); rows 4, 7, 8, 10, 12, 13 and 15 still wait on people.** Each row is something the
+Status: **mostly decided (owner, 2026-12-07 and 2026-12-08); rows 4, 12 and 15 still wait on people.** Each row is something the
 code already supports behind a switch or seeded configuration; the third column is what the code does today. Nothing goes live
 until the go-live approvals in row 15 are recorded.
 
@@ -12,13 +12,13 @@ until the go-live approvals in row 15 are recorded.
 | 4 | Retention period per document class | Legal + Accounting | Only TAX_DOCUMENT = 5 years is approved; others are unset | `retention_policies` |
 | 5 | Approval matrix for refunds | Finance + CFO | **Decided (owner, 2026-12-07): no automatic approval** (AUTO tier = 0); refund officer ≤ 5,000; finance manager ≤ 50,000; above that two approvers including CFO. All tiers APPROVED, version 2, effective 2026-12-07 00:00 Bangkok | `approval_limits`, migration 000023 |
 | 6 | Free-cancellation window and refund percentage by policy | Product + Finance | **Decided (owner, 2026-12-07): unchanged** — 48 hours before service, full refund of the amount paid; 0% after | `terms_json` in each booking's price snapshot |
-| 7 | Payment hold window | Product | 15 minutes | `booking.Create`, worker `expire-holds` |
-| 8 | Platform service fee charged to customers | Finance | None | pricing rules |
+| 7 | Payment hold window | Product | **Decided (owner, 2026-12-08): unchanged** — 15 minutes, then the hold is released automatically | `booking.Create`, worker `expire-holds` |
+| 8 | Platform service fee charged to customers | Finance | **Decided (owner, 2026-12-08): none.** Sabai's revenue is the commission only; the price shown is the price paid | pricing rules |
 | 9 | Commission: default rate, category rates, precedence, mixed-category bookings | Finance | **Decided (owner, 2026-12-07): 10% default** for bookings paid from 2026-12-07 00:00 Bangkok (policy v2). The rate is chosen by the booking's payment time, so bookings paid earlier keep 5% (v1, now ended). PARTNER > CATEGORY > DEFAULT unchanged | `commission_policies`, `settlement.resolvePolicy`, migration 000023 |
-| 10 | Refund after settlement: does the partner return commission, and how | Finance | Partner returns the refunded share of base and commission at the original rate, netted into the next batch; a batch that would go negative is refused and carries the reversal forward | `settlement.reversalCandidates` |
+| 10 | Refund after settlement: does the partner return commission, and how | Finance | **Decided (owner, 2026-12-08): as built** — the partner returns the refunded share of the sale and Sabai returns the commission on it at the original rate, netted into the next batch; a batch that would go negative is refused and carries the reversal forward. (Whether a credit note is needed against the commission invoice: accountant, design 0006) | `settlement.reversalCandidates` |
 | 11 | Settlement cadence and reconciliation window | Finance | **Decided (owner, 2026-12-07): monthly.** New contracts default to `settlement_frequency = MONTHLY`, and a batch for such a partner must cover exactly one calendar month (otherwise 400). 7-day window after the last service date and a named preparer are unchanged. Partners without a contract are not restricted | `partner_contracts.settlement_frequency`, `settlement.Build` |
 | 12 | Who may prepare, review and approve a settlement | Finance + Security | Preparer, reviewer and approver must be three different people | settlement checks, DB CHECK |
-| 13 | "High risk" partner definition (blocks auto-approval) | Risk | Partner `risk_level = HIGH` | `refund.Create` |
+| 13 | "High risk" partner definition (blocks auto-approval) | Risk | **Decided (owner, 2026-12-08): staff judgement.** Staff with `partner.review` set LOW / MEDIUM / HIGH with a reason (`PUT /portal/partners/{id}/risk-level`, staff app partner tab); every change is in the financial audit log | `partners.risk_level`, `refund.Create` |
 | 14 | Payment service provider choice, credentials and sandbox | Finance + Engineering | Mock by default. Sandbox decided (owner, 2026-11-29): Stripe test mode is allowed outside production without go-live approvals (test key only). **Decided (owner, 2026-12-07): the live PSP is Stripe.** Live keys are **not** configured and stay blocked by go-live approvals (#15). Note: Stripe PromptPay refunds ask the customer for a bank account by email | `payment.Provider`, `payment.Stripe`, `safety.Sandbox` |
 | 15 | Go-live approvals | PSP, Legal, Accounting, Security | A real provider or live supplier needs all four recorded; otherwise the service refuses to start it | `go_live_approvals`, `safety.Check` |
 | 16 | Can the wallet pay for new bookings, or stay refund-credit only | Legal + Finance | **Decided (owner, 2026-12-07): wallet closed** (see #3): no top-up, transfer, withdrawal, checkout use or refund credit | wallet module, web checkout |

@@ -834,6 +834,12 @@ class HttpRepository implements AppRepository {
   }
 
   @override
+  Future<void> setPartnerRiskLevel({required String id, required String level, required String reason}) async {
+    await _request('/portal/partners/${Uri.encodeComponent(id)}/risk-level',
+        method: 'PUT', auth: true, body: {'risk_level': level, 'reason': reason.trim()});
+  }
+
+  @override
   Future<void> openDispute({required String bookingId, required String reason, String description = ''}) async {
     if (reason.trim().isEmpty || reason.trim().length > 100) {
       throw const ApiError(code: 'VALIDATION_ERROR', message: 'reason is required (max 100 characters)');

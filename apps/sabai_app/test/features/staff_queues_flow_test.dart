@@ -264,6 +264,26 @@ void main() {
     expect(find.text('เปิดใช้งานอีกครั้ง'), findsOneWidget);
   });
 
+  testWidgets('staff: a partner\'s risk level changes only with a reason', (tester) async {
+    tall(tester);
+    await pumpAndSignIn(tester, 'staff@example.com');
+    await openQueues(tester);
+    await tester.tap(find.byKey(const Key('tab-partners')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('pt-mock-qp-2-risk'))).data, 'ความเสี่ยง: ปานกลาง');
+    await tester.tap(find.byKey(const Key('pt-mock-qp-2-riskEdit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('risk-HIGH')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.byKey(const Key('riskConfirm'))).onPressed, isNull, reason: 'a reason is required');
+    await tester.enterText(find.byKey(const Key('riskReason')), 'ลูกค้าร้องเรียนซ้ำ');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('riskConfirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('บันทึกระดับความเสี่ยงแล้ว'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('pt-mock-qp-2-risk'))).data, 'ความเสี่ยง: สูง');
+  });
+
   testWidgets('booking officer: bookings and disputes only, no partner tab', (tester) async {
     tall(tester);
     await pumpAndSignIn(tester, 'officer@example.com');

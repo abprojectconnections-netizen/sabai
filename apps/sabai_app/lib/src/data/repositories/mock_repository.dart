@@ -574,8 +574,14 @@ class MockRepository implements AppRepository {
           id: id, bookingId: bookingId, bookingCode: code, reason: reason, description: description, status: status, openedBy: by, createdAt: '2030-01-09T09:00:00Z',
           nextStatuses: _disputeTransitions[status] ?? const [], bookingStatus: bookingStatus, bookingTotal: total, partnerName: partner, refundStatus: refundStatus);
 
-  QueuePartner _qp(String id, String name, String status, String owner) => QueuePartner(
-      id: id, legalName: name, status: status, ownerEmail: owner, createdAt: '2030-01-07T09:00:00Z', nextStatuses: _partnerTransitions[status] ?? const []);
+  QueuePartner _qp(String id, String name, String status, String owner, {String risk = 'MEDIUM'}) => QueuePartner(
+      id: id,
+      legalName: name,
+      status: status,
+      ownerEmail: owner,
+      createdAt: '2030-01-07T09:00:00Z',
+      nextStatuses: _partnerTransitions[status] ?? const [],
+      riskLevel: risk);
 
   late final List<QueueBooking> _queueBookings = [
     _qb('mock-qb-1', 'SB-1001', 'PENDING', '3200.00', 'somchai@example.com'),
@@ -726,7 +732,19 @@ class MockRepository implements AppRepository {
     final i = _queuePartners.indexWhere((p) => p.id == id);
     if (i < 0) throw const ApiError(code: 'NOT_FOUND', message: 'partner', status: 404);
     final p = _queuePartners[i];
-    _queuePartners[i] = _qp(p.id, p.legalName, _nextStatus(_partnerTransitions, p.status, to), p.ownerEmail);
+    _queuePartners[i] = _qp(p.id, p.legalName, _nextStatus(_partnerTransitions, p.status, to), p.ownerEmail, risk: p.riskLevel);
+  }
+
+  @override
+  Future<void> setPartnerRiskLevel({required String id, required String level, required String reason}) async {
+    _requirePerm('partner.review');
+    if (!const {'LOW', 'MEDIUM', 'HIGH'}.contains(level) || reason.trim().length < 3 || reason.trim().length > 255) {
+      throw const ApiError(code: 'VALIDATION_ERROR', message: 'risk_level and a reason (3-255 characters) are required', status: 400);
+    }
+    final i = _queuePartners.indexWhere((p) => p.id == id);
+    if (i < 0) throw const ApiError(code: 'NOT_FOUND', message: 'partner', status: 404);
+    final p = _queuePartners[i];
+    _queuePartners[i] = _qp(p.id, p.legalName, p.status, p.ownerEmail, risk: level);
   }
 
   @override

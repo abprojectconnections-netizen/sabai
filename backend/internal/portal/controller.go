@@ -45,6 +45,7 @@ func RegisterRoutes(group *gin.RouterGroup, db *sql.DB) {
 	registerLists(group, db)
 	group.PATCH("/bookings/:id/status", auth.RequirePermission("booking.manage"), statusChange(db, "bookings", "booking", "booking.status.changed", bookingTransitions))
 	group.PATCH("/partners/:id/approval", auth.RequirePermission("partner.review"), statusChange(db, "partners", "partner", "partner.approval.changed", partnerTransitions))
+	group.PUT("/partners/:id/risk-level", auth.RequirePermission("partner.review"), changePartnerRisk(db))
 	group.PATCH("/tickets/:id/assign", auth.RequirePermission("support.manage"), ticketAssign(db))
 	group.PATCH("/tickets/:id/status", auth.RequirePermission("support.manage"), statusChange(db, "support_tickets", "support_ticket", "support.ticket.status.changed", ticketTransitions))
 	group.POST("/disputes", auth.RequirePermission("support.manage"), createDispute(db))
