@@ -8,6 +8,7 @@ import 'package:sabai_app/src/app.dart';
 import 'package:sabai_app/src/core/config/app_config.dart';
 import 'package:sabai_app/src/core/errors/api_error.dart';
 import 'package:sabai_app/src/data/models/community_models.dart';
+import 'package:sabai_app/src/data/models/finance_models.dart';
 import 'package:sabai_app/src/data/repositories/http_repository.dart';
 import 'package:sabai_app/src/data/repositories/mock_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -142,6 +143,95 @@ void main() {
     expect(seen, ['POST /portal/settlements/b1/commission-invoice']);
     await expectLater(repo.settlementAction(id: 'b1', action: 'delete'), throwsA(isA<ApiError>()));
     expect(seen, hasLength(1));
+  });
+
+  testWidgets('legal entity: recorded by one person, never verified by the same person', (tester) async {
+    await _signIn(tester, 'finance@example.com');
+    await _openFinance(tester);
+    await tester.tap(find.byKey(const Key('ftab-entity')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('leStatus'))).data, 'ยังไม่ได้บันทึก');
+
+    await tester.enterText(find.byKey(const Key('leName')), 'บริษัท สบาย จำกัด');
+    await tester.enterText(find.byKey(const Key('leTaxId')), '0105556000001'); // wrong check digit
+    await tester.enterText(find.byKey(const Key('leAddress')), '99 ถนนทดสอบ กรุงเทพฯ');
+    await tester.ensureVisible(find.byKey(const Key('leSave')));
+    await tester.tap(find.byKey(const Key('leSave')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('leInvalid')), findsOneWidget, reason: 'checked before anything is sent');
+    expect(find.byKey(const Key('leConfirm')), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('leTaxId')), '0-1055-56000-00-9');
+    await tester.tap(find.byKey(const Key('leSave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('leConfirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('บันทึกแล้ว รอผู้อื่นยืนยัน'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('leStatus'))).data, 'รอยืนยันโดยผู้อื่น');
+    expect(find.textContaining('ลงท้าย 0009'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const Key('leTaxId'))).controller!.text, isEmpty, reason: 'the full tax ID is not kept on screen');
+
+    await tester.tap(find.byKey(const Key('leVerify')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('leConfirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('คุณเป็นผู้แก้ไขล่าสุด ต้องให้ผู้จัดการการเงินคนอื่นเป็นผู้ยืนยัน'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('leStatus'))).data, 'รอยืนยันโดยผู้อื่น');
+  });
+
+  testWidgets('settlements: a partner\'s legal entity opens from its batch', (tester) async {
+    await _signIn(tester, 'finance@example.com');
+    await _openFinance(tester);
+    await tester.tap(find.byKey(const Key('ftab-settlements')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settlement-mock-batch-1-entity')));
+    await tester.pumpAndSettle();
+    expect(find.text('นิติบุคคล: ตัวอย่างทัวร์แอนด์เทรเวล'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('leStatus'))).data, 'ยังไม่ได้บันทึก');
+  });
+
+  test('mock legal entities: a second person verifies; a change needs a new verification', () async {
+    final repo = MockRepository();
+    await repo.login(email: 'finance@example.com', password: 'password123');
+    const input = LegalEntityInput(legalName: 'ร้านทดสอบ', taxId: '1101700203450', address: 'เชียงใหม่', vatRegistered: true, vatEffectiveFrom: '2020-01-01');
+    final e = await repo.saveLegalEntity(input, partnerId: 'p1');
+    expect(e.verificationStatus, 'UNVERIFIED');
+    expect(() => repo.verifyLegalEntity(e.id), throwsA(isA<ApiError>().having((x) => x.status, 'status', 403)));
+    repo.logout();
+    await repo.login(email: 'finance@sabai.test', password: 'password123');
+    expect((await repo.verifyLegalEntity(e.id)).verified, isTrue);
+    expect((await repo.saveLegalEntity(input, partnerId: 'p1')).verified, isTrue, reason: 'unchanged data keeps the verification');
+    const changed = LegalEntityInput(legalName: 'ร้านทดสอบ จำกัด', taxId: '1101700203450', address: 'เชียงใหม่');
+    expect((await repo.saveLegalEntity(changed, partnerId: 'p1')).verified, isFalse);
+    expect(await repo.legalEntity(), isNull, reason: 'Sabai itself is separate');
+    expect(() => repo.saveLegalEntity(const LegalEntityInput(legalName: 'x', taxId: '123', address: 'a')), throwsA(isA<ApiError>()));
+    final customer = MockRepository();
+    await customer.login(email: 'someone@example.com', password: 'password123');
+    expect(() => customer.legalEntity(), throwsA(isA<ApiError>().having((x) => x.status, 'status', 403)));
+  });
+
+  test('HTTP: legal entity paths; none recorded yet (404) is null', () async {
+    final seen = <String>[];
+    final repo = HttpRepository(
+      baseUrl: 'https://api.example.test',
+      mode: ApiMode.beta,
+      client: MockClient((req) async {
+        if (req.url.path == '/auth/login') {
+          return _json(200, {'data': {'access_token': 'tok', 'token_type': 'Bearer', 'user': {'id': 'u', 'email': 'a@b.c', 'display_name': 'A'}}});
+        }
+        seen.add('${req.method} ${req.url.path}');
+        if (req.url.path == '/portal/legal-entities/platform' && req.method == 'GET') {
+          return _json(404, {'error': {'code': 'NOT_FOUND', 'message': 'not found'}});
+        }
+        return _json(200, {'data': {'id': 'e1', 'entity_type': 'PARTNER', 'legal_name': 'P', 'tax_id_last4': '3450', 'vat_registered': false, 'verification_status': 'UNVERIFIED'}});
+      }),
+    );
+    await repo.login(email: 'a@b.c', password: 'password1');
+    expect(await repo.legalEntity(), isNull);
+    final e = await repo.saveLegalEntity(const LegalEntityInput(legalName: 'P', taxId: '1101700203450', address: 'a'), partnerId: 'p 1');
+    expect(e.taxIdLast4, '3450');
+    await repo.verifyLegalEntity('e1');
+    expect(seen, ['GET /portal/legal-entities/platform', 'PUT /portal/partners/p%201/legal-entity', 'POST /portal/legal-entities/e1/verify']);
   });
 
   test('mock enforces the same rules as the server', () async {

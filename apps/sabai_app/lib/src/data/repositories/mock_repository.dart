@@ -1109,6 +1109,69 @@ class MockRepository implements AppRepository {
     }
   }
 
+  // ---- Legal entities (design 0006): same rules as the server, in memory ----
+  final Map<String, (LegalEntity, String, String)> _legalEntities = {}; // key: 'platform' or partner id -> (entity, tax id, last editor)
+
+  void _requireLegalEntityManager() {
+    _requireSignIn();
+    if (!_account().canManageLegalEntities) throw const ApiError(code: 'FORBIDDEN', message: 'forbidden', status: 403);
+  }
+
+  @override
+  Future<LegalEntity?> legalEntity({String? partnerId}) async {
+    _requireLegalEntityManager();
+    return _legalEntities[partnerId ?? 'platform']?.$1;
+  }
+
+  @override
+  Future<LegalEntity> saveLegalEntity(LegalEntityInput input, {String? partnerId}) async {
+    _requireLegalEntityManager();
+    if (input.legalName.trim().isEmpty || !isValidThaiTaxId(input.taxId) || !RegExp(r'^[0-9]{5}$').hasMatch(input.branchCode) ||
+        input.address.trim().isEmpty || (input.vatRegistered && input.vatEffectiveFrom == null)) {
+      throw const ApiError(code: 'VALIDATION_ERROR', message: 'invalid legal entity', status: 400);
+    }
+    final key = partnerId ?? 'platform';
+    final old = _legalEntities[key];
+    final e = LegalEntity(
+      id: old?.$1.id ?? 'mock-entity-$key',
+      entityType: partnerId == null ? 'PLATFORM' : 'PARTNER',
+      legalName: input.legalName.trim(),
+      verificationStatus: 'UNVERIFIED',
+      taxIdLast4: input.taxId.substring(9),
+      branchCode: input.branchCode,
+      address: input.address.trim(),
+      vatRegistered: input.vatRegistered,
+      vatEffectiveFrom: input.vatRegistered ? input.vatEffectiveFrom : null,
+    );
+    final same = old != null &&
+        old.$2 == input.taxId &&
+        old.$1.legalName == e.legalName &&
+        old.$1.branchCode == e.branchCode &&
+        old.$1.address == e.address &&
+        old.$1.vatRegistered == e.vatRegistered &&
+        old.$1.vatEffectiveFrom == e.vatEffectiveFrom;
+    if (same) return old.$1; // nothing changed: the verification stays
+    _legalEntities[key] = (e, input.taxId, _email);
+    return e;
+  }
+
+  @override
+  Future<LegalEntity> verifyLegalEntity(String id) async {
+    _requireLegalEntityManager();
+    final key = _legalEntities.keys.where((k) => _legalEntities[k]!.$1.id == id).firstOrNull;
+    if (key == null) throw const ApiError(code: 'NOT_FOUND', message: 'not found', status: 404);
+    final (e, tax, editor) = _legalEntities[key]!;
+    if (e.verified) throw const ApiError(code: 'CONFLICT', message: 'legal entity is not waiting for verification', status: 409);
+    if (editor == _email) {
+      throw const ApiError(code: 'FORBIDDEN', message: 'the person who last changed this legal entity cannot verify it', status: 403);
+    }
+    final v = LegalEntity(
+        id: e.id, entityType: e.entityType, legalName: e.legalName, verificationStatus: 'VERIFIED', taxIdLast4: e.taxIdLast4,
+        branchCode: e.branchCode, address: e.address, vatRegistered: e.vatRegistered, vatEffectiveFrom: e.vatEffectiveFrom);
+    _legalEntities[key] = (v, tax, editor);
+    return v;
+  }
+
   /// Same rules as the server: refund.approve only, an APPROVED refund only (409 otherwise). The mock PSP accepts the
   /// new attempt as pending, so the alert clears and the refund is PROCESSING.
   @override

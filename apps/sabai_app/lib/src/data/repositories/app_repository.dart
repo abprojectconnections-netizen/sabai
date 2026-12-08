@@ -148,6 +148,16 @@ abstract class AppRepository {
   /// GET /portal/settlements (settlement.review or settlement.approve).
   Future<StaffPage<FinanceSettlement>> financeSettlements({String status = '', int offset = 0, int limit = 20});
 
+  /// GET /portal/legal-entities/platform, or /portal/partners/{partnerId}/legal-entity (legal_entity.manage).
+  /// null when none is recorded yet (404).
+  Future<LegalEntity?> legalEntity({String? partnerId});
+
+  /// PUT the same paths: records or changes the entity; any change makes it UNVERIFIED again.
+  Future<LegalEntity> saveLegalEntity(LegalEntityInput input, {String? partnerId});
+
+  /// POST /portal/legal-entities/{id}/verify: by someone other than the last editor (403 otherwise).
+  Future<LegalEntity> verifyLegalEntity(String id);
+
   /// GET /partner/me: the partners this person works for and what they may see of each.
   Future<List<PartnerMembership>> partnerMemberships();
 
