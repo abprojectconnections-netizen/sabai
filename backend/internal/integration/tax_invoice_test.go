@@ -79,7 +79,7 @@ func TestLegalEntitiesNeedASecondPersonToVerifyAndHideTheTaxID(t *testing.T) {
 	if r.Status != 200 || r.data()["verification_status"] != "UNVERIFIED" || r.data()["tax_id_last4"] != "0009" || r.data()["branch_code"] != "00000" {
 		t.Fatalf("set platform: %d %v", r.Status, r.Body)
 	}
-	if strings.Contains(col(t, "SELECT CAST(tax_id_enc AS CHAR) FROM legal_entities WHERE entity_type = 'PLATFORM'"), sabaiTaxID) {
+	if col(t, "SELECT COUNT(*) FROM legal_entities WHERE entity_type = 'PLATFORM' AND tax_id_enc IS NOT NULL AND LOCATE(_binary '"+sabaiTaxID+"', tax_id_enc) = 0") != "1" {
 		t.Fatal("the tax ID must be stored encrypted")
 	}
 	id := r.data()["id"].(string)
