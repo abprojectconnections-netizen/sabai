@@ -90,3 +90,34 @@ func TestMonthlyPartnersAreSettledPerCalendarMonth(t *testing.T) {
 		t.Errorf("a weekly contract may use a week = %d, want 409", s)
 	}
 }
+
+func TestStaffSetAPartnersRiskLevelWithAReason(t *testing.T) {
+	i := newInventory(t, 5, "1000.00")
+	staff, finance := newUser(t, "STAFF"), newUser(t, "FINANCE_MANAGER")
+	path := "/api/v1/portal/partners/" + i.partner + "/risk-level"
+	if r := call(t, "PUT", path, finance.Token, map[string]string{"risk_level": "HIGH", "reason": "ร้องเรียนซ้ำ"}); r.Status != 403 {
+		t.Errorf("without partner.review = %d", r.Status)
+	}
+	for _, bad := range []map[string]string{{"risk_level": "EXTREME", "reason": "ร้องเรียนซ้ำ"}, {"risk_level": "HIGH"}, {"risk_level": "HIGH", "reason": "x"}} {
+		if r := call(t, "PUT", path, staff.Token, bad); r.Status != 400 {
+			t.Errorf("%v = %d", bad, r.Status)
+		}
+	}
+	r := call(t, "PUT", path, staff.Token, map[string]string{"risk_level": "high", "reason": "ลูกค้าร้องเรียนซ้ำ 3 ครั้งใน 30 วัน"})
+	if r.Status != 200 || r.data()["risk_level"] != "HIGH" || r.data()["changed"] != true || col(t, "SELECT risk_level FROM partners WHERE id = ?", i.partner) != "HIGH" {
+		t.Fatalf("set HIGH: %d %v", r.Status, r.Body)
+	}
+	if again := call(t, "PUT", path, staff.Token, map[string]string{"risk_level": "HIGH", "reason": "ซ้ำ"}); again.data()["changed"] != false {
+		t.Errorf("the same level again is not a change: %v", again.Body)
+	}
+	if col(t, "SELECT COUNT(*) FROM financial_audit_logs WHERE entity_type = 'partner' AND entity_id = ? AND action = 'partner.risk_level.changed' AND reason LIKE 'ลูกค้าร้องเรียน%'", i.partner) != "1" {
+		t.Error("one audited change with its reason")
+	}
+	if r := call(t, "PUT", "/api/v1/portal/partners/no-such/risk-level", staff.Token, map[string]string{"risk_level": "LOW", "reason": "ทดสอบ"}); r.Status != 404 {
+		t.Errorf("unknown partner = %d", r.Status)
+	}
+	row := findRow(t, "/api/v1/portal/partners?status=APPROVED", staff.Token, i.partner)
+	if row["risk_level"] != "HIGH" {
+		t.Errorf("the partner list shows the level: %v", row)
+	}
+}

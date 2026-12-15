@@ -120,6 +120,7 @@ class QueuePartner {
     required this.ownerEmail,
     required this.createdAt,
     this.nextStatuses = const [],
+    this.riskLevel = 'MEDIUM',
   });
 
   final String id;
@@ -128,6 +129,8 @@ class QueuePartner {
   final String ownerEmail;
   final String createdAt;
   final List<String> nextStatuses;
+  /// LOW | MEDIUM | HIGH, set by staff with a reason; HIGH keeps the partner's refunds out of automatic approval.
+  final String riskLevel;
 
   factory QueuePartner.fromJson(Map<String, dynamic> j) => QueuePartner(
         id: (j['id'] ?? '').toString(),
@@ -136,6 +139,7 @@ class QueuePartner {
         ownerEmail: (j['owner_email'] ?? '').toString(),
         createdAt: (j['created_at'] ?? '').toString(),
         nextStatuses: _strings(j['next_statuses']),
+        riskLevel: (j['risk_level'] ?? 'MEDIUM').toString(),
       );
 }
 

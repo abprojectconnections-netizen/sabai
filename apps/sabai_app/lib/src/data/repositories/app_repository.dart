@@ -264,6 +264,9 @@ abstract class AppRepository {
   /// partner.review.
   Future<void> changePartnerStatus({required String id, required String to, String note = ''});
 
+  /// PUT /portal/partners/{id}/risk-level (partner.review): LOW | MEDIUM | HIGH with a reason (3-255 characters).
+  Future<void> setPartnerRiskLevel({required String id, required String level, required String reason});
+
   /// support.manage. Opens a dispute on a booking; [reason] is required (max 100 characters).
   Future<void> openDispute({required String bookingId, required String reason, String description = ''});
 
