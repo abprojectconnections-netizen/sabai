@@ -69,11 +69,16 @@ func TestSeededConfigurationIsDataNotCode(t *testing.T) {
 	if n != 4 {
 		t.Errorf("approval matrix must be seeded as a PROPOSAL (4 tiers), got %d", n)
 	}
-	db.QueryRow("SELECT COUNT(*) FROM retention_policies WHERE status='APPROVED'").Scan(&n)
-	if n != 1 {
-		t.Errorf("only the 5-year tax-document policy may be approved, got %d approved", n)
+	// Owner decision 2026-12-15 (0004 row 4): financial records and the audit trail keep 5 years; consent and personal data wait for a lawyer.
+	db.QueryRow("SELECT COUNT(*) FROM retention_policies WHERE status='APPROVED' AND min_retention_years = 5").Scan(&n)
+	if n != 6 {
+		t.Errorf("tax, payment, refund, settlement, wallet ledger and audit must keep 5 years, got %d approved", n)
 	}
-	mustFail(t, "approving a retention policy without years", "", "UPDATE retention_policies SET status='APPROVED' WHERE data_class='PAYMENT'")
+	db.QueryRow("SELECT COUNT(*) FROM retention_policies WHERE data_class IN ('CONSENT','PERSONAL_DATA') AND status='PENDING_LEGAL_REVIEW' AND min_retention_years IS NULL").Scan(&n)
+	if n != 2 {
+		t.Errorf("consent and personal data retention must stay pending legal review, got %d pending", n)
+	}
+	mustFail(t, "approving a retention policy without years", "", "UPDATE retention_policies SET status='APPROVED' WHERE data_class='CONSENT'")
 	mustFail(t, "a second currency that is not 3 uppercase letters", "", "INSERT INTO currencies (id, created_at, updated_at, code, name) VALUES (UUID(), "+now+", "+now+", 'th', 'x')")
 }
 
