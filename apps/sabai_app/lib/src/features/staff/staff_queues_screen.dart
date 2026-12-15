@@ -431,10 +431,11 @@ class _PartnersTabState extends State<_PartnersTab> {
             ]),
             Text('เจ้าของ ${p.ownerEmail} · สมัครเมื่อ ${formatDate(p.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
             Row(children: [
-              Text('ความเสี่ยง: ${_riskTh[p.riskLevel] ?? p.riskLevel}',
-                  key: Key('pt-${p.id}-risk'),
-                  style: p.riskLevel == 'HIGH' ? TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold) : null),
-              const Spacer(),
+              Expanded(
+                child: Text('ความเสี่ยง: ${_riskTh[p.riskLevel] ?? p.riskLevel}',
+                    key: Key('pt-${p.id}-risk'),
+                    style: p.riskLevel == 'HIGH' ? TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold) : null),
+              ),
               TextButton(
                 key: Key('pt-${p.id}-riskEdit'),
                 onPressed: () => _changeRisk(context, p),
