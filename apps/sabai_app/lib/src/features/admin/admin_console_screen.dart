@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/admin_models.dart';
+import '../../data/models/staff_models.dart' show statusLabelTh;
 import '../../state/admin_controller.dart';
 import '../../state/app_state.dart';
 import '../staff/moderation_screen.dart';
@@ -36,69 +38,64 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
     final account = context.watch<AppState>().account;
     return Scaffold(
       appBar: AppBar(title: const Text('คอนโซลผู้ดูแล')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
-          child: RefreshIndicator(
-            onRefresh: c.loadStats,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (account.canViewDashboard) ...[
-                  if (c.statsLoading && c.stats == null)
-                    const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
-                  else if (c.statsError != null && c.stats == null)
-                    Padding(padding: const EdgeInsets.all(16), child: Text(c.statsError!, key: const Key('dashboardError')))
-                  else if (c.stats != null)
-                    _Stats(stats: c.stats!),
-                  const SizedBox(height: 16),
-                ],
+      body: ContentWidth(
+        child: RefreshIndicator(
+          onRefresh: c.loadStats,
+          child: ListView(
+            padding: const EdgeInsets.all(SabaiSpace.page),
+            children: [
+              if (account.canViewDashboard) ...[
+                if (c.statsLoading && c.stats == null)
+                  const LoadingState()
+                else if (c.statsError != null && c.stats == null)
+                  ErrorState(message: c.statsError!, messageKey: const Key('dashboardError'), onRetry: c.loadStats)
+                else if (c.stats != null)
+                  _Stats(stats: c.stats!),
+                const SizedBox(height: 16),
+              ],
+              MenuSection(title: 'เครื่องมือผู้ดูแล', children: [
                 if (account.canViewOpsAlerts)
-                  ListTile(
+                  MenuTile(
                     key: const Key('opsAlertsTile'),
-                    leading: const Icon(Icons.notification_important_outlined),
-                    title: const Text('การแจ้งเตือนการปฏิบัติงาน'),
-                    subtitle: const Text('ชำระเงินล่าช้า คืนเงินค้างหรือล้มเหลว webhook ถูกปฏิเสธ การจองค้าง'),
-                    trailing: const Icon(Icons.chevron_right),
+                    icon: Icons.notification_important_outlined,
+                    title: 'การแจ้งเตือนการปฏิบัติงาน',
+                    subtitle: 'ชำระเงินล่าช้า คืนเงินค้างหรือล้มเหลว webhook ถูกปฏิเสธ การจองค้าง',
                     onTap: () => _push(const OpsAlertsScreen()),
                   ),
                 if (account.canManageUsers)
-                  ListTile(
+                  MenuTile(
                     key: const Key('usersTile'),
-                    leading: const Icon(Icons.people_outline),
-                    title: const Text('ผู้ใช้'),
-                    subtitle: const Text('ค้นหา ดูรายละเอียด ระงับหรือเปิดใช้งานบัญชี'),
-                    trailing: const Icon(Icons.chevron_right),
+                    icon: Icons.people_outline,
+                    title: 'ผู้ใช้',
+                    subtitle: 'ค้นหา ดูรายละเอียด ระงับหรือเปิดใช้งานบัญชี',
                     onTap: () => _push(const AdminUsersScreen()),
                   ),
                 if (account.canManageConfig)
-                  ListTile(
+                  MenuTile(
                     key: const Key('flagsTile'),
-                    leading: const Icon(Icons.toggle_on_outlined),
-                    title: const Text('ฟีเจอร์ที่ปิดเปิดได้'),
-                    subtitle: const Text('ปิดโพสต์ชุมชนหรือการเก็บคูปองชั่วคราว'),
-                    trailing: const Icon(Icons.chevron_right),
+                    icon: Icons.toggle_on_outlined,
+                    title: 'ฟีเจอร์ที่ปิดเปิดได้',
+                    subtitle: 'ปิดโพสต์ชุมชนหรือการเก็บคูปองชั่วคราว',
                     onTap: () => _push(const FeatureFlagsScreen()),
                   ),
                 if (account.canReadAudit)
-                  ListTile(
+                  MenuTile(
                     key: const Key('auditTile'),
-                    leading: const Icon(Icons.fact_check_outlined),
-                    title: const Text('ประวัติตรวจสอบ (Audit)'),
-                    subtitle: const Text('อ่านอย่างเดียว เรียงจากใหม่ไปเก่า'),
-                    trailing: const Icon(Icons.chevron_right),
+                    icon: Icons.fact_check_outlined,
+                    title: 'ประวัติตรวจสอบ (Audit)',
+                    subtitle: 'อ่านอย่างเดียว เรียงจากใหม่ไปเก่า',
                     onTap: () => _push(const AuditScreen()),
                   ),
                 if (account.canModerateCommunity)
-                  ListTile(
+                  MenuTile(
                     key: const Key('consoleModerationTile'),
-                    leading: const Icon(Icons.shield_outlined),
-                    title: const Text('ตรวจสอบรายงานชุมชน'),
-                    trailing: const Icon(Icons.chevron_right),
+                    icon: Icons.shield_outlined,
+                    title: 'ตรวจสอบรายงานชุมชน',
+                    subtitle: 'โพสต์ที่สมาชิกรายงาน',
                     onTap: () => _push(const ModerationScreen()),
                   ),
-              ],
-            ),
+              ]),
+            ],
           ),
         ),
       ),
@@ -130,19 +127,35 @@ class _Stats extends StatelessWidget {
       ('queue-roles', 'คำขอสิทธิ์ที่รออนุมัติ', stats.queue('role_requests_pending')),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Wrap(spacing: 12, runSpacing: 12, children: [for (final c in cards) _StatCard(id: c.$1, label: c.$2, value: c.$3)]),
-      const SizedBox(height: 20),
-      Text('งานที่รอดำเนินการ', style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 8),
-      Wrap(spacing: 12, runSpacing: 12, children: [for (final c in queues) _StatCard(id: c.$1, label: c.$2, value: c.$3)]),
+      const SectionTitle('ภาพรวมระบบ'),
+      _StatGrid(cards),
+      const SectionTitle('งานที่รอดำเนินการ'),
+      _StatGrid(queues),
       if (stats.bookingsByStatus.isNotEmpty) ...[
-        const SizedBox(height: 20),
-        Text('การจองตามสถานะ', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 4, children: [for (final e in stats.bookingsByStatus.entries) Chip(label: Text('${e.key} ${e.value}'))]),
+        const SectionTitle('การจองตามสถานะ'),
+        const SizedBox(height: 4),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final e in stats.bookingsByStatus.entries) StatusChip('${statusLabelTh(e.key)} ${e.value}', tone: statusTone(e.key)),
+        ]),
       ],
     ]);
   }
+}
+
+/// Equal cards that fill the row: two columns on phones, three on wide windows.
+class _StatGrid extends StatelessWidget {
+  const _StatGrid(this.items);
+
+  final List<(String, String, int)> items;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+    final columns = box.maxWidth >= 560 ? 3 : 2;
+    final width = (box.maxWidth - SabaiSpace.gap * (columns - 1)) / columns;
+    return Wrap(spacing: SabaiSpace.gap, children: [
+      for (final (id, label, value) in items) SizedBox(width: width, child: _StatCard(id: id, label: label, value: value)),
+    ]);
+  });
 }
 
 class _StatCard extends StatelessWidget {
@@ -154,17 +167,15 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 170,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('$value', key: Key(id), style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 4),
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ]),
-        ),
+    final text = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(SabaiSpace.page),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$value', key: Key(id), style: text.headlineSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+          const SizedBox(height: 4),
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.bodySmall),
+        ]),
       ),
     );
   }

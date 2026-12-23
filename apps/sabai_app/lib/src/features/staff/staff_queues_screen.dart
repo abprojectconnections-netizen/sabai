@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/util/dates.dart';
 import '../../core/util/format.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/staff_models.dart';
 import '../../data/models/support_models.dart';
 import '../../state/app_state.dart';
@@ -23,14 +24,14 @@ class StaffQueuesScreen extends StatelessWidget {
       if (account.canReviewPartners) ('partners', 'พาร์ตเนอร์', const _PartnersTab()),
     ];
     if (tabs.isEmpty) {
-      return Scaffold(appBar: AppBar(title: const Text('คิวงานเจ้าหน้าที่')), body: const Center(child: Text('บัญชีนี้ไม่มีคิวงานที่ใช้ได้', key: Key('noQueues'))));
+      return Scaffold(appBar: AppBar(title: const Text('คิวงานเจ้าหน้าที่')), body: const EmptyState(icon: Icons.assignment_outlined, message: 'บัญชีนี้ไม่มีคิวงานที่ใช้ได้', messageKey: Key('noQueues')));
     }
     return DefaultTabController(
       length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('คิวงานเจ้าหน้าที่'),
-          bottom: TabBar(tabs: [for (final t in tabs) Tab(key: Key('tab-${t.$1}'), text: t.$2)]),
+          bottom: ModuleTabBar(keyPrefix: 'tab', tabs: [for (final t in tabs) (t.$1, t.$2)]),
         ),
         body: TabBarView(children: [for (final t in tabs) t.$3]),
       ),
@@ -71,25 +72,26 @@ class WorkQueueView<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget body;
     if (state.loading && state.items.isEmpty) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const LoadingState();
     } else if (state.error != null && state.items.isEmpty) {
-      body = Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(state.error!, key: Key('$name-error'))));
+      body = ErrorState(message: state.error!, messageKey: Key('$name-error'), onRetry: onRefresh);
     } else if (state.items.isEmpty) {
-      body = Center(child: Text('ไม่มีรายการในคิวนี้', key: Key('$name-empty')));
+      body = EmptyState(icon: Icons.inbox_outlined, message: 'ไม่มีรายการในคิวนี้', messageKey: Key('$name-empty'));
     } else {
       body = RefreshIndicator(
         onRefresh: onRefresh,
         child: ListView.builder(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+          padding: const EdgeInsets.fromLTRB(SabaiSpace.page, 8, SabaiSpace.page, 24),
           itemCount: state.items.length + 1,
           itemBuilder: (context, i) {
             if (i == state.items.length) {
-              return Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(children: [
-                  Text('แสดง ${state.items.length} จาก ${state.total}', key: Key('$name-count'), style: Theme.of(context).textTheme.bodySmall),
-                  if (state.hasMore) TextButton(key: Key('$name-more'), onPressed: state.loading ? null : onMore, child: const Text('โหลดเพิ่ม')),
-                ]),
+              return ListFooter(
+                shown: state.items.length,
+                total: state.total,
+                countKey: Key('$name-count'),
+                moreKey: Key('$name-more'),
+                hasMore: state.hasMore,
+                onMore: state.loading ? null : onMore,
               );
             }
             return itemBuilder(context, state.items[i]);
@@ -97,29 +99,16 @@ class WorkQueueView<T> extends StatelessWidget {
         ),
       );
     }
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900),
-        child: Column(children: [
-          if (header != null) header!,
+    return ContentWidth(
+      child: Column(children: [
+        if (header != null) header!,
+        if (filters.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(spacing: 8, children: [
-                for (final f in filters)
-                  ChoiceChip(
-                    key: Key('qf-$name-${f.$1.isEmpty ? 'all' : f.$1}'),
-                    label: Text(f.$2),
-                    selected: state.status == f.$1,
-                    onSelected: (_) => onFilter(f.$1),
-                  ),
-              ]),
-            ),
+            padding: const EdgeInsets.fromLTRB(SabaiSpace.page, 8, SabaiSpace.page, 0),
+            child: FilterChips(keyPrefix: 'qf-$name', options: filters, selected: state.status, onSelected: onFilter),
           ),
-          Expanded(child: body),
-        ]),
-      ),
+        Expanded(child: body),
+      ]),
     );
   }
 }
@@ -127,19 +116,29 @@ class WorkQueueView<T> extends StatelessWidget {
 /// Runs a status change after a confirmation (with an optional note) and reports the outcome in a snackbar.
 Future<void> _confirmAndRun(
   BuildContext context, {
-  required String title,
-  required String detail,
-  required bool destructive,
-  required Future<bool> Function(String note) run,
-}) async {
-  final c = context.read<StaffQueuesController>();
-  // Taken before the awaits: after a successful change the row may leave a filtered list and unmount, but the message must still show.
-  final messenger = ScaffoldMessenger.of(context);
-  final note = await showDialog<String>(context: context, builder: (_) => _ConfirmDialog(title: title, detail: detail, destructive: destructive));
-  if (note == null) return;
-  final ok = await run(note);
-  messenger.showSnackBar(SnackBar(content: Text(ok ? 'ดำเนินการแล้ว' : (c.actionError ?? 'ดำเนินการไม่สำเร็จ'))));
-}
+    required String title,
+    required String detail,
+    required bool destructive,
+    required Future<bool> Function(String note) run,
+  }) async {
+    final c = context.read<StaffQueuesController>();
+    // Taken before the awaits: after a successful change the row may leave a filtered list and unmount, but the message must still show.
+    final messenger = ScaffoldMessenger.of(context);
+    final note = await reasonDialog(
+      context,
+      title: title,
+      message: detail,
+      label: 'หมายเหตุ (ไม่บังคับ)',
+      confirmLabel: 'ยืนยัน',
+      fieldKey: const Key('statusNote'),
+      confirmKey: const Key('confirmStatus'),
+      maxLength: 300,
+      destructive: destructive,
+    );
+    if (note == null) return;
+    final ok = await run(note);
+    messenger.showSnackBar(SnackBar(content: Text(ok ? 'ดำเนินการแล้ว' : (c.actionError ?? 'ดำเนินการไม่สำเร็จ'))));
+  }
 
 class _Actions extends StatelessWidget {
   const _Actions({required this.keyPrefix, required this.kind, required this.from, required this.next, required this.onChange, this.extra = const []});
@@ -153,16 +152,15 @@ class _Actions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final error = Theme.of(context).colorScheme.error;
-    return Wrap(spacing: 8, runSpacing: 8, children: [
+    return CardActions(children: [
       for (final to in next)
         isDestructiveStatus(to)
             ? OutlinedButton(
-                key: Key('$keyPrefix-to-$to'),
-                style: OutlinedButton.styleFrom(foregroundColor: error),
-                onPressed: () => onChange(to),
-                child: Text(statusActionTh(kind, from, to)),
-              )
+              key: Key('$keyPrefix-to-$to'),
+              style: SabaiButtons.dangerOutlined(context),
+              onPressed: () => onChange(to),
+              child: Text(statusActionTh(kind, from, to)),
+            )
             : FilledButton(key: Key('$keyPrefix-to-$to'), onPressed: () => onChange(to), child: Text(statusActionTh(kind, from, to))),
       ...extra,
     ]);
@@ -214,51 +212,41 @@ class _BookingsTabState extends State<_BookingsTab> {
       onRefresh: () => c.loadBookings(),
       onMore: () => c.loadBookings(more: true),
       header: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: TextField(
-          key: const Key('bookingSearchField'),
+        padding: const EdgeInsets.fromLTRB(SabaiSpace.page, 12, SabaiSpace.page, 0),
+        child: SearchField(
+          fieldKey: const Key('bookingSearchField'),
+          buttonKey: const Key('bookingSearchButton'),
           controller: _search,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: 'ค้นหาจากรหัสการจอง',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: IconButton(key: const Key('bookingSearchButton'), icon: const Icon(Icons.arrow_forward), tooltip: 'ค้นหา', onPressed: () => c.loadBookings(query: _search.text)),
-          ),
-          onSubmitted: (v) => c.loadBookings(query: v),
+          hint: 'ค้นหาจากรหัสการจอง',
+          onSearch: (v) => c.loadBookings(query: v),
         ),
       ),
-      itemBuilder: (context, b) => Card(
+      itemBuilder: (context, b) => RecordCard(
         key: Key('bk-${b.id}'),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text('${b.code} · ${b.currency} ${b.total}', style: Theme.of(context).textTheme.titleMedium)),
-              Chip(key: Key('bk-${b.id}-status'), label: Text(statusLabelTh(b.status))),
-            ]),
-            Text('${b.customerEmail} · ${formatDate(b.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 12),
-            if (b.nextStatuses.isEmpty && !canDispute)
-              Text('ไม่มีการดำเนินการที่ทำได้', style: Theme.of(context).textTheme.bodySmall)
-            else
-              _Actions(
-                keyPrefix: 'bk-${b.id}',
-                kind: 'booking',
-                from: b.status,
-                next: b.nextStatuses,
-                extra: [
-                  if (canDispute) TextButton(key: Key('bk-${b.id}-dispute'), onPressed: () => _openDispute(b), child: const Text('เปิดข้อพิพาท')),
-                ],
-                onChange: (to) => _confirmAndRun(
-                  context,
-                  title: '${statusActionTh('booking', b.status, to)}?',
-                  detail: 'การจอง ${b.code} จะเปลี่ยนเป็น "${statusLabelTh(to)}" และถูกบันทึกในประวัติตรวจสอบ',
-                  destructive: isDestructiveStatus(to),
-                  run: (note) => c.changeBookingStatus(b.id, to, note: note),
-                ),
+        title: '${b.code} · ${b.currency} ${b.total}',
+        status: StatusChip(statusLabelTh(b.status), key: Key('bk-${b.id}-status'), tone: statusTone(b.status)),
+        children: [
+          Text('${b.customerEmail} · ${formatDate(b.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
+          if (b.nextStatuses.isEmpty && !canDispute)
+            Text('ไม่มีการดำเนินการที่ทำได้', style: Theme.of(context).textTheme.bodySmall)
+          else
+            _Actions(
+              keyPrefix: 'bk-${b.id}',
+              kind: 'booking',
+              from: b.status,
+              next: b.nextStatuses,
+              extra: [
+                if (canDispute) OutlinedButton(key: Key('bk-${b.id}-dispute'), onPressed: () => _openDispute(b), child: const Text('เปิดข้อพิพาท')),
+              ],
+              onChange: (to) => _confirmAndRun(
+                context,
+                title: '${statusActionTh('booking', b.status, to)}?',
+                detail: 'การจอง ${b.code} จะเปลี่ยนเป็น "${statusLabelTh(to)}" และถูกบันทึกในประวัติตรวจสอบ',
+                destructive: isDestructiveStatus(to),
+                run: (note) => c.changeBookingStatus(b.id, to, note: note),
               ),
-          ]),
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -283,19 +271,15 @@ class _DisputesTabState extends State<_DisputesTab> {
   Future<void> _openRefund(QueueDispute d) async {
     final c = context.read<StaffQueuesController>();
     final messenger = ScaffoldMessenger.of(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('คืนเงินเต็มจำนวน ${d.bookingCode}?'),
-        content: Text('ยอด ${formatBaht(parseAmount(d.bookingTotal))} คืนเข้าช่องทางที่ลูกค้าจ่ายมา\n'
-            'คำขอนี้ต้องให้ผู้มีอำนาจอนุมัติก่อน และคุณจะอนุมัติเองไม่ได้ ลูกค้าจะได้รับแจ้งเมื่อคืนเงินสำเร็จ'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('ยกเลิก')),
-          FilledButton(key: const Key('declineRefundOk'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('ส่งให้อนุมัติ')),
-        ],
-      ),
+    final ok = await confirmDialog(
+      context,
+      title: 'คืนเงินเต็มจำนวน ${d.bookingCode}?',
+      message: 'ยอด ${formatBaht(parseAmount(d.bookingTotal))} คืนเข้าช่องทางที่ลูกค้าจ่ายมา\n'
+          'คำขอนี้ต้องให้ผู้มีอำนาจอนุมัติก่อน และคุณจะอนุมัติเองไม่ได้ ลูกค้าจะได้รับแจ้งเมื่อคืนเงินสำเร็จ',
+      confirmLabel: 'ส่งให้อนุมัติ',
+      confirmKey: const Key('declineRefundOk'),
     );
-    if (ok != true) return;
+    if (!ok) return;
     final done = await c.openPartnerDeclineRefund(d.id);
     if (!mounted) return;
     messenger.showSnackBar(SnackBar(
@@ -316,7 +300,7 @@ class _DisputesTabState extends State<_DisputesTab> {
       onRefresh: () => c.loadDisputes(),
       onMore: () => c.loadDisputes(more: true),
       header: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        padding: const EdgeInsets.fromLTRB(SabaiSpace.page, 8, SabaiSpace.page, 0),
         child: Align(
           alignment: Alignment.centerLeft,
           child: FilterChip(
@@ -327,68 +311,53 @@ class _DisputesTabState extends State<_DisputesTab> {
           ),
         ),
       ),
-      itemBuilder: (context, d) => Card(
+      itemBuilder: (context, d) => RecordCard(
         key: Key('ds-${d.id}'),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(
-                child: Text('${d.bookingCode.isEmpty ? 'ไม่ทราบรหัสการจอง' : d.bookingCode} · ${d.isPartnerDeclined ? 'ร้านแจ้งให้บริการไม่ได้' : d.reason}',
-                    style: Theme.of(context).textTheme.titleMedium),
+        title: '${d.bookingCode.isEmpty ? 'ไม่ทราบรหัสการจอง' : d.bookingCode} · ${d.isPartnerDeclined ? 'ร้านแจ้งให้บริการไม่ได้' : d.reason}',
+        status: StatusChip(statusLabelTh(d.status), key: Key('ds-${d.id}-status'), tone: statusTone(d.status)),
+        children: [
+          if (d.partnerName.isNotEmpty || d.bookingTotal.isNotEmpty)
+            Text(
+              [
+                if (d.partnerName.isNotEmpty) 'ร้าน ${d.partnerName}',
+                if (d.bookingTotal.isNotEmpty) 'ยอด ${formatBaht(parseAmount(d.bookingTotal))}',
+                if (d.bookingStatus.isNotEmpty) 'การจอง: ${statusLabelTh(d.bookingStatus)}',
+              ].join(' · '),
+              key: Key('ds-${d.id}-booking'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (d.description.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(d.description)),
+          if (d.isPartnerDeclined && d.bookingStatus == 'PAID')
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('ลูกค้าชำระแล้วและยังไม่ได้คืนเงิน: ติดต่อลูกค้าเพื่อเลื่อนวัน หรือดำเนินการคืนเงินตามขั้นตอน',
+                  key: Key('ds-${d.id}-hint'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          if (d.isPartnerDeclined && d.hasOpenRefund)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('ส่งคำขอคืนเงินเต็มจำนวนแล้ว: ${statusLabelTh(d.refundStatus)}', key: Key('ds-${d.id}-refund-status')),
+            ),
+          Text('เปิดโดย ${d.openedBy} · ${formatDate(d.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
+          if (d.nextStatuses.isNotEmpty || (canRefund && d.canOpenPartnerDeclineRefund))
+            _Actions(
+              keyPrefix: 'ds-${d.id}',
+              kind: 'dispute',
+              from: d.status,
+              next: d.nextStatuses,
+              extra: [
+                if (canRefund && d.canOpenPartnerDeclineRefund)
+                  OutlinedButton(key: Key('ds-${d.id}-refund'), onPressed: () => _openRefund(d), child: const Text('คืนเงินเต็มจำนวน')),
+              ],
+              onChange: (to) => _confirmAndRun(
+                context,
+                title: '${statusActionTh('dispute', d.status, to)}?',
+                detail: 'ข้อพิพาทของ ${d.bookingCode} จะเปลี่ยนเป็น "${statusLabelTh(to)}" และถูกบันทึกในประวัติตรวจสอบ',
+                destructive: isDestructiveStatus(to),
+                run: (note) => c.changeDisputeStatus(d.id, to, note: note),
               ),
-              Chip(key: Key('ds-${d.id}-status'), label: Text(statusLabelTh(d.status))),
-            ]),
-            if (d.partnerName.isNotEmpty || d.bookingTotal.isNotEmpty)
-              Text(
-                [
-                  if (d.partnerName.isNotEmpty) 'ร้าน ${d.partnerName}',
-                  if (d.bookingTotal.isNotEmpty) 'ยอด ${formatBaht(parseAmount(d.bookingTotal))}',
-                  if (d.bookingStatus.isNotEmpty) 'การจอง: ${statusLabelTh(d.bookingStatus)}',
-                ].join(' · '),
-                key: Key('ds-${d.id}-booking'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            if (d.description.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(d.description)),
-            if (d.isPartnerDeclined && d.bookingStatus == 'PAID')
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('ลูกค้าชำระแล้วและยังไม่ได้คืนเงิน: ติดต่อลูกค้าเพื่อเลื่อนวัน หรือดำเนินการคืนเงินตามขั้นตอน',
-                    key: Key('ds-${d.id}-hint'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-              ),
-            if (d.isPartnerDeclined && d.hasOpenRefund)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('ส่งคำขอคืนเงินเต็มจำนวนแล้ว: ${statusLabelTh(d.refundStatus)}', key: Key('ds-${d.id}-refund-status')),
-              ),
-            if (canRefund && d.canOpenPartnerDeclineRefund)
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.tonal(
-                  key: Key('ds-${d.id}-refund'),
-                  onPressed: () => _openRefund(d),
-                  child: const Text('คืนเงินเต็มจำนวน'),
-                ),
-              ),
-            Text('เปิดโดย ${d.openedBy} · ${formatDate(d.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
-            if (d.nextStatuses.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _Actions(
-                keyPrefix: 'ds-${d.id}',
-                kind: 'dispute',
-                from: d.status,
-                next: d.nextStatuses,
-                onChange: (to) => _confirmAndRun(
-                  context,
-                  title: '${statusActionTh('dispute', d.status, to)}?',
-                  detail: 'ข้อพิพาทของ ${d.bookingCode} จะเปลี่ยนเป็น "${statusLabelTh(to)}" และถูกบันทึกในประวัติตรวจสอบ',
-                  destructive: isDestructiveStatus(to),
-                  run: (note) => c.changeDisputeStatus(d.id, to, note: note),
-                ),
-              ),
-            ],
-          ]),
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -420,46 +389,39 @@ class _PartnersTabState extends State<_PartnersTab> {
       onFilter: (s) => c.loadPartners(status: s),
       onRefresh: () => c.loadPartners(),
       onMore: () => c.loadPartners(more: true),
-      itemBuilder: (context, p) => Card(
+      itemBuilder: (context, p) => RecordCard(
         key: Key('pt-${p.id}'),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text(p.legalName, style: Theme.of(context).textTheme.titleMedium)),
-              Chip(key: Key('pt-${p.id}-status'), label: Text(statusLabelTh(p.status))),
-            ]),
-            Text('เจ้าของ ${p.ownerEmail} · สมัครเมื่อ ${formatDate(p.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
-            Row(children: [
-              Expanded(
-                child: Text('ความเสี่ยง: ${_riskTh[p.riskLevel] ?? p.riskLevel}',
-                    key: Key('pt-${p.id}-risk'),
-                    style: p.riskLevel == 'HIGH' ? TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold) : null),
-              ),
-              TextButton(
-                key: Key('pt-${p.id}-riskEdit'),
-                onPressed: () => _changeRisk(context, p),
-                child: const Text('เปลี่ยนระดับ'),
-              ),
-            ]),
-            if (p.nextStatuses.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _Actions(
-                keyPrefix: 'pt-${p.id}',
-                kind: 'partner',
-                from: p.status,
-                next: p.nextStatuses,
-                onChange: (to) => _confirmAndRun(
-                  context,
-                  title: '${statusActionTh('partner', p.status, to)}?',
-                  detail: '${p.legalName} จะเปลี่ยนเป็น "${statusLabelTh(to)}" และถูกบันทึกในประวัติตรวจสอบ',
-                  destructive: isDestructiveStatus(to),
-                  run: (note) => c.changePartnerStatus(p.id, to, note: note),
-                ),
-              ),
-            ],
+        title: p.legalName,
+        status: StatusChip(statusLabelTh(p.status), key: Key('pt-${p.id}-status'), tone: statusTone(p.status)),
+        children: [
+          Text('เจ้าของ ${p.ownerEmail} · สมัครเมื่อ ${formatDate(p.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
+          Row(children: [
+            Expanded(
+              child: Text('ความเสี่ยง: ${_riskTh[p.riskLevel] ?? p.riskLevel}',
+                  key: Key('pt-${p.id}-risk'),
+                  style: p.riskLevel == 'HIGH' ? TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold) : null),
+            ),
+            TextButton(
+              key: Key('pt-${p.id}-riskEdit'),
+              onPressed: () => _changeRisk(context, p),
+              child: const Text('เปลี่ยนระดับ'),
+            ),
           ]),
-        ),
+          if (p.nextStatuses.isNotEmpty)
+            _Actions(
+              keyPrefix: 'pt-${p.id}',
+              kind: 'partner',
+              from: p.status,
+              next: p.nextStatuses,
+              onChange: (to) => _confirmAndRun(
+                context,
+                title: '${statusActionTh('partner', p.status, to)}?',
+                detail: '${p.legalName} จะเปลี่ยนเป็น "${statusLabelTh(to)}" และถูกบันทึกในประวัติตรวจสอบ',
+                destructive: isDestructiveStatus(to),
+                run: (note) => c.changePartnerStatus(p.id, to, note: note),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -503,15 +465,18 @@ class _RiskDialogState extends State<_RiskDialog> {
     final ready = _reason.text.trim().length >= 3 && _level != widget.partner.riskLevel;
     return AlertDialog(
       title: Text('ระดับความเสี่ยงของ ${widget.partner.legalName}'),
+      scrollable: true,
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('ร้านความเสี่ยงสูง: คำขอคืนเงินของร้านนี้ต้องให้คนอนุมัติเสมอ การเปลี่ยนจะถูกบันทึกพร้อมชื่อคุณและเหตุผล'),
         const SizedBox(height: 12),
         SegmentedButton<String>(
           key: const Key('riskLevel'),
+          showSelectedIcon: false,
           segments: [for (final l in const ['LOW', 'MEDIUM', 'HIGH']) ButtonSegment(value: l, label: Text(_riskTh[l]!, key: Key('risk-$l')))],
           selected: {_level},
           onSelectionChanged: (s) => setState(() => _level = s.first),
         ),
+        const SizedBox(height: 16),
         TextField(
           key: const Key('riskReason'),
           controller: _reason,
@@ -526,50 +491,6 @@ class _RiskDialogState extends State<_RiskDialog> {
           key: const Key('riskConfirm'),
           onPressed: ready ? () => Navigator.pop(context, (_level, _reason.text.trim())) : null,
           child: const Text('บันทึก'),
-        ),
-      ],
-    );
-  }
-}
-
-/// Confirmation with an optional note. Owns its text controller so it is disposed with the dialog; returns the note
-/// (possibly empty) on confirm and null on cancel.
-class _ConfirmDialog extends StatefulWidget {
-  const _ConfirmDialog({required this.title, required this.detail, required this.destructive});
-
-  final String title;
-  final String detail;
-  final bool destructive;
-
-  @override
-  State<_ConfirmDialog> createState() => _ConfirmDialogState();
-}
-
-class _ConfirmDialogState extends State<_ConfirmDialog> {
-  final _note = TextEditingController();
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.detail),
-        const SizedBox(height: 12),
-        TextField(key: const Key('statusNote'), controller: _note, maxLength: 300, decoration: const InputDecoration(labelText: 'หมายเหตุ (ไม่บังคับ)')),
-      ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('ยกเลิก')),
-        FilledButton(
-          key: const Key('confirmStatus'),
-          style: widget.destructive ? FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error) : null,
-          onPressed: () => Navigator.of(context).pop(_note.text),
-          child: const Text('ยืนยัน'),
         ),
       ],
     );
@@ -614,6 +535,7 @@ class _DisputeDialogState extends State<_DisputeDialog> {
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(key: const Key('disputeReason'), controller: _reason, maxLength: 100, decoration: InputDecoration(labelText: 'เหตุผล (จำเป็น)', errorText: _error)),
+          const SizedBox(height: 8),
           TextField(key: const Key('disputeDescription'), controller: _description, maxLines: 3, decoration: const InputDecoration(labelText: 'รายละเอียด (ไม่บังคับ)')),
         ]),
       ),
@@ -651,30 +573,23 @@ class _TicketsTabState extends State<_TicketsTab> {
       onFilter: (s) => c.loadTickets(status: s),
       onRefresh: () => c.loadTickets(),
       onMore: () => c.loadTickets(more: true),
-      itemBuilder: (context, t) => Card(
+      itemBuilder: (context, t) => RecordCard(
         key: Key('tk-${t.id}'),
-        child: InkWell(
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StaffTicketScreen(ticketId: t.id))),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(t.subject, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
-                Chip(key: Key('tk-${t.id}-status'), label: Text(statusLabelTh(t.status))),
-              ]),
-              Text(
-                [
-                  ticketCategoryLabelTh(t.category),
-                  t.customerEmail,
-                  if (t.bookingCode.isNotEmpty) 'การจอง ${t.bookingCode}',
-                  formatDate(t.createdAt),
-                  if (t.messageCount > 0) '${t.messageCount} ข้อความ',
-                ].where((x) => x.isNotEmpty).join(' · '),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ]),
+        title: t.subject,
+        status: StatusChip(statusLabelTh(t.status), key: Key('tk-${t.id}-status'), tone: statusTone(t.status)),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StaffTicketScreen(ticketId: t.id))),
+        children: [
+          Text(
+            [
+              ticketCategoryLabelTh(t.category),
+              t.customerEmail,
+              if (t.bookingCode.isNotEmpty) 'การจอง ${t.bookingCode}',
+              formatDate(t.createdAt),
+              if (t.messageCount > 0) '${t.messageCount} ข้อความ',
+            ].where((x) => x.isNotEmpty).join(' · '),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-        ),
+        ],
       ),
     );
   }
@@ -732,25 +647,27 @@ class _StaffTicketScreenState extends State<StaffTicketScreen> {
     Widget body;
     if (d == null) {
       body = c.ticketDetailError != null
-          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(c.ticketDetailError!, key: const Key('staffTicketError'))))
-          : const Center(child: CircularProgressIndicator());
+          ? ErrorState(message: c.ticketDetailError!, messageKey: const Key('staffTicketError'), onRetry: () => c.openTicket(widget.ticketId))
+          : const LoadingState();
     } else {
       final t = d.ticket;
       body = Column(children: [
         Expanded(
           child: ListView(padding: const EdgeInsets.all(16), children: [
-            Text(t.subject, style: Theme.of(context).textTheme.titleMedium),
+            Text(t.subject, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
               [ticketCategoryLabelTh(t.category), t.customerEmail, if (t.bookingCode.isNotEmpty) 'การจอง ${t.bookingCode}', formatDate(t.createdAt)].join(' · '),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
-            Chip(key: const Key('staffTicketStatus'), label: Text(statusLabelTh(t.status))),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: StatusChip(statusLabelTh(t.status), key: const Key('staffTicketStatus'), tone: statusTone(t.status)),
+            ),
             const SizedBox(height: 8),
             Text(d.description, key: const Key('staffTicketDescription')),
-            if (t.nextStatuses.isNotEmpty) ...[
-              const SizedBox(height: 12),
+            if (t.nextStatuses.isNotEmpty)
               _Actions(
                 keyPrefix: 'tkd',
                 kind: 'ticket',
@@ -764,56 +681,35 @@ class _StaffTicketScreenState extends State<StaffTicketScreen> {
                   run: (note) => c.changeTicketStatus(widget.ticketId, to, note: note),
                 ),
               ),
-            ],
             const Divider(height: 32),
             if (d.messages.isEmpty) const Text('ยังไม่มีข้อความ', key: Key('staffNoMessages')),
             for (final m in d.messages)
-              Align(
-                alignment: m.fromStaff ? Alignment.centerRight : Alignment.centerLeft,
-                child: Container(
-                  key: Key('smsg-${m.id}'),
-                  margin: const EdgeInsets.symmetric(vertical: 4),
-                  padding: const EdgeInsets.all(12),
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  decoration: BoxDecoration(
-                    color: m.fromStaff ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(m.fromStaff ? 'เจ้าหน้าที่' : 'ลูกค้า', style: Theme.of(context).textTheme.labelSmall),
-                    const SizedBox(height: 2),
-                    Text(m.body),
-                  ]),
-                ),
-              ),
+              MessageBubble(key: Key('smsg-${m.id}'), author: m.fromStaff ? 'เจ้าหน้าที่' : 'ลูกค้า', body: m.body, mine: m.fromStaff),
           ]),
         ),
         if (t.status == 'CLOSED')
-          const Padding(padding: EdgeInsets.all(16), child: Text('คำขอนี้ปิดแล้ว ตอบเพิ่มไม่ได้', key: Key('staffTicketClosedNote')))
+          const Padding(
+            padding: EdgeInsets.all(SabaiSpace.page),
+            child: NoticeCard('คำขอนี้ปิดแล้ว ตอบเพิ่มไม่ได้', textKey: Key('staffTicketClosedNote')),
+          )
         else
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('staffReplyField'),
-                    controller: _reply,
-                    maxLength: 2000,
-                    minLines: 1,
-                    maxLines: 4,
-                    decoration: const InputDecoration(labelText: 'ตอบลูกค้า', counterText: ''),
-                  ),
-                ),
-                IconButton(key: const Key('staffSendReply'), onPressed: _sending ? null : _send, icon: const Icon(Icons.send)),
-              ]),
+              child: ReplyBar(
+                fieldKey: const Key('staffReplyField'),
+                sendKey: const Key('staffSendReply'),
+                controller: _reply,
+                label: 'ตอบลูกค้า',
+                onSend: _sending ? null : _send,
+              ),
             ),
           ),
       ]);
     }
     return Scaffold(
       appBar: AppBar(title: const Text('คำขอความช่วยเหลือ')),
-      body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 900), child: body)),
+      body: ContentWidth(child: body),
     );
   }
 }

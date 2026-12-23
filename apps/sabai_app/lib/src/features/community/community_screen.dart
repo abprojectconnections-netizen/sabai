@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/util/dates.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/community_models.dart';
 import '../../state/community_controller.dart';
 import '../../state/reviews_controller.dart' show parseTagInput;
@@ -37,17 +38,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Future<void> _delete(String id) async {
     final c = context.read<CommunityController>();
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ลบโพสต์นี้?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
-          FilledButton(key: const Key('confirmDeletePost'), onPressed: () => Navigator.pop(ctx, true), child: const Text('ลบ')),
-        ],
-      ),
-    );
-    if (sure == true) await c.delete(id);
+    final sure = await confirmDialog(context, title: 'ลบโพสต์นี้?', confirmLabel: 'ลบ', confirmKey: const Key('confirmDeletePost'), destructive: true);
+    if (sure) await c.delete(id);
   }
 
   Future<void> _report(String id) async {
@@ -78,26 +70,28 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final c = context.watch<CommunityController>();
     return Scaffold(
       body: c.loading && c.posts.isEmpty
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
+          ? const LoadingState()
+          : ContentWidth(
+            child: RefreshIndicator(
               onRefresh: c.load,
               child: c.posts.isEmpty
                   ? ListView(children: [
-                      Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Center(child: Text(c.error ?? 'ยังไม่มีโพสต์ เป็นคนแรกที่แบ่งปันประสบการณ์')),
-                      ),
-                    ])
-                  : ListView.separated(
-                      itemCount: c.posts.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (context, i) => _PostTile(
-                        post: c.posts[i],
-                        onDelete: () => _delete(c.posts[i].id),
-                        onReport: () => _report(c.posts[i].id),
-                      ),
+                    if (c.error != null)
+                      ErrorState(message: c.error!, onRetry: c.load)
+                    else
+                      const EmptyState(icon: Icons.forum_outlined, message: 'ยังไม่มีโพสต์ เป็นคนแรกที่แบ่งปันประสบการณ์'),
+                  ])
+                  : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(SabaiSpace.page, 10, SabaiSpace.page, SabaiSpace.fabClearance),
+                    itemCount: c.posts.length,
+                    itemBuilder: (context, i) => _PostTile(
+                      post: c.posts[i],
+                      onDelete: () => _delete(c.posts[i].id),
+                      onReport: () => _report(c.posts[i].id),
                     ),
+                  ),
             ),
+          ),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('composePostButton'),
         onPressed: _compose,
@@ -117,22 +111,24 @@ class _PostTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      key: Key('post-${post.id}'),
-      title: Text(post.body),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Text([
-          '${post.mine ? 'คุณ' : post.authorName} · ${formatDate(post.date)}',
-          if (post.tags.isNotEmpty) post.tags.map((t) => '#$t').join(' '),
-        ].join('\n')),
+    return Card(
+      child: ListTile(
+        key: Key('post-${post.id}'),
+        title: Text(post.body),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text([
+            '${post.mine ? 'คุณ' : post.authorName} · ${formatDate(post.date)}',
+            if (post.tags.isNotEmpty) post.tags.map((t) => '#$t').join(' '),
+          ].join('\n')),
+        ),
+        isThreeLine: post.tags.isNotEmpty,
+        trailing: post.mine
+            ? IconButton(
+                key: Key('delete-${post.id}'), tooltip: 'ลบโพสต์', icon: const Icon(Icons.delete_outline), onPressed: onDelete)
+            : IconButton(
+                key: Key('report-${post.id}'), tooltip: 'รายงานโพสต์', icon: const Icon(Icons.flag_outlined), onPressed: onReport),
       ),
-      isThreeLine: post.tags.isNotEmpty,
-      trailing: post.mine
-          ? IconButton(
-              key: Key('delete-${post.id}'), tooltip: 'ลบโพสต์', icon: const Icon(Icons.delete_outline), onPressed: onDelete)
-          : IconButton(
-              key: Key('report-${post.id}'), tooltip: 'รายงานโพสต์', icon: const Icon(Icons.flag_outlined), onPressed: onReport),
     );
   }
 }
@@ -189,28 +185,24 @@ class _ComposeSheetState extends State<_ComposeSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.fromLTRB(SabaiSpace.page, 0, SabaiSpace.page, SabaiSpace.page + MediaQuery.of(context).viewInsets.bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         TextField(
           key: const Key('postBodyField'),
           controller: _body,
           maxLines: 4,
           maxLength: 1000,
-          decoration: const InputDecoration(labelText: 'แบ่งปันประสบการณ์การเดินทาง', border: OutlineInputBorder()),
+          decoration: const InputDecoration(labelText: 'แบ่งปันประสบการณ์การเดินทาง', alignLabelWithHint: true),
         ),
+        const SizedBox(height: 8),
         TextField(
           key: const Key('postTagsField'),
           controller: _tags,
-          decoration: const InputDecoration(
-              labelText: 'แท็ก (ไม่บังคับ คั่นด้วย ,)', hintText: 'เช่น ธรรมชาติ, คาเฟ่', border: OutlineInputBorder()),
+          decoration: const InputDecoration(labelText: 'แท็ก (ไม่บังคับ คั่นด้วย ,)', hintText: 'เช่น ธรรมชาติ, คาเฟ่'),
         ),
         const SizedBox(height: 8),
-        const Text('โพสต์จะแสดงให้สมาชิกทุกคนเห็นทันที และสามารถถูกรายงานได้', style: TextStyle(fontSize: 12)),
-        if (_problem != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(_problem!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ),
+        Text('โพสต์จะแสดงให้สมาชิกทุกคนเห็นทันที และสามารถถูกรายงานได้', style: Theme.of(context).textTheme.bodySmall),
+        if (_problem != null) FormError(_problem!),
         const SizedBox(height: 12),
         FilledButton(
           key: const Key('submitPostButton'),

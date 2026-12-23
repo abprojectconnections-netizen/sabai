@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/util/dates.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../domain/trip_planner.dart';
 import '../../state/trips_controller.dart';
 import '../trips/trip_detail_screen.dart';
@@ -84,82 +85,75 @@ class _PlannerScreenState extends State<PlannerScreen> {
     final plan = _plan;
     return Scaffold(
       appBar: AppBar(title: const Text('สร้างแผนจากแม่แบบ')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Card(
-            key: Key('plannerNotice'),
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('แผนตัวอย่างจากแม่แบบ ไม่ใช่ AI และไม่ตรวจเวลาเปิด-ปิด ระยะทาง หรือค่าใช้จ่ายจริง '
-                  'ปรับแก้ได้หลังบันทึกเป็นทริป'),
+      body: ContentWidth.form(
+        child: ListView(
+          padding: const EdgeInsets.all(SabaiSpace.page),
+          children: [
+            const NoticeCard('แผนตัวอย่างจากแม่แบบ ไม่ใช่ AI และไม่ตรวจเวลาเปิด-ปิด ระยะทาง หรือค่าใช้จ่ายจริง '
+                    'ปรับแก้ได้หลังบันทึกเป็นทริป', key: Key('plannerNotice')),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('plannerDestinationField'),
+              controller: _destination,
+              decoration: const InputDecoration(labelText: 'จุดหมายปลายทาง'),
             ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('plannerDestinationField'),
-            controller: _destination,
-            decoration: const InputDecoration(labelText: 'จุดหมายปลายทาง', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 12),
-          Row(children: [
-            const Text('จำนวนวัน'),
-            IconButton(
-              key: const Key('daysMinus'),
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed: _days > 1 ? () => setState(() => _days--) : null,
+            const SizedBox(height: 12),
+            QuantityStepper(
+              label: 'จำนวนวัน',
+              hint: 'สูงสุด $maxPlannerDays วัน',
+              value: _days,
+              valueKey: const Key('daysValue'),
+              minusKey: const Key('daysMinus'),
+              plusKey: const Key('daysPlus'),
+              minusTooltip: 'ลดจำนวนวัน',
+              plusTooltip: 'เพิ่มจำนวนวัน',
+              onMinus: _days > 1 ? () => setState(() => _days--) : null,
+              onPlus: _days < maxPlannerDays ? () => setState(() => _days++) : null,
             ),
-            Text('$_days', key: const Key('daysValue')),
-            IconButton(
-              key: const Key('daysPlus'),
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed: _days < maxPlannerDays ? () => setState(() => _days++) : null,
+            PickerField(
+              key: const Key('plannerStartTile'),
+              icon: Icons.event,
+              label: 'วันเริ่มเดินทาง',
+              value: _start == null ? null : formatDate(toIsoDate(_start!)),
+              onTap: _pickStart,
             ),
-            Text('(สูงสุด $maxPlannerDays)', style: Theme.of(context).textTheme.bodySmall),
-          ]),
-          ListTile(
-            key: const Key('plannerStartTile'),
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.event),
-            title: Text(_start == null ? 'เลือกวันเริ่มเดินทาง' : formatDate(toIsoDate(_start!))),
-            onTap: _pickStart,
-          ),
-          Wrap(spacing: 8, children: [
-            for (final s in plannerStyles)
-              FilterChip(
-                key: Key('style-$s'),
-                label: Text(s),
-                selected: _styles.contains(s),
-                onSelected: (on) => setState(() => on ? _styles.add(s) : _styles.remove(s)),
-              ),
-          ]),
-          if (_problem != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_problem!, key: const Key('plannerError'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
-          const SizedBox(height: 12),
-          FilledButton(key: const Key('generatePlanButton'), onPressed: _generate, child: const Text('สร้างแผน')),
-          if (plan != null) ...[
-            const SizedBox(height: 16),
-            for (final day in plan) ...[
-              Text(day.title, style: Theme.of(context).textTheme.titleMedium),
-              for (final it in day.items)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Text(it.time),
-                  title: Text(it.text),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              for (final s in plannerStyles)
+                FilterChip(
+                  key: Key('style-$s'),
+                  label: Text(s),
+                  selected: _styles.contains(s),
+                  onSelected: (on) => setState(() => on ? _styles.add(s) : _styles.remove(s)),
                 ),
+            ]),
+            if (_problem != null)
+              FormError(_problem!, textKey: const Key('plannerError')),
+            const SizedBox(height: 12),
+            if (plan == null)
+              FilledButton(key: const Key('generatePlanButton'), onPressed: _generate, child: const Text('สร้างแผน'))
+            else
+              OutlinedButton(key: const Key('generatePlanButton'), onPressed: _generate, child: const Text('สร้างแผนใหม่')),
+            if (plan != null) ...[
+              const SizedBox(height: 16),
+              for (final day in plan) ...[
+                SectionTitle(day.title),
+                for (final it in day.items)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Text(it.time),
+                    title: Text(it.text),
+                  ),
+              ],
+              const SizedBox(height: 8),
+              FilledButton(
+                key: const Key('savePlanButton'),
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'กำลังบันทึก...' : 'บันทึกเป็นทริป'),
+              ),
             ],
-            const SizedBox(height: 8),
-            FilledButton.tonal(
-              key: const Key('savePlanButton'),
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'กำลังบันทึก...' : 'บันทึกเป็นทริป'),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }

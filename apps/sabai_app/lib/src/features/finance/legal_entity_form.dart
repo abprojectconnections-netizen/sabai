@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/errors/api_error.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/finance_models.dart';
 import '../../state/finance_controller.dart';
 
@@ -82,19 +83,8 @@ class _LegalEntityFormState extends State<LegalEntityForm> {
     return null;
   }
 
-  Future<bool> _confirm(String title, String detail, String label) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(title),
-          content: Text(detail),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
-            FilledButton(key: const Key('leConfirm'), onPressed: () => Navigator.pop(ctx, true), child: Text(label)),
-          ],
-        ),
-      ) ==
-      true;
+  Future<bool> _confirm(String title, String detail, String label) =>
+      confirmDialog(context, title: title, message: detail, confirmLabel: label, confirmKey: const Key('leConfirm'));
 
   Future<void> _run(Future<LegalEntity> Function() call, String done, String Function(ApiError) explain) async {
     final messenger = ScaffoldMessenger.of(context)..clearSnackBars(); // show this outcome now, not after an older message
@@ -123,8 +113,8 @@ class _LegalEntityFormState extends State<LegalEntityForm> {
     }
     if (!await _confirm('บันทึกข้อมูลนิติบุคคล?', 'หลังบันทึก ข้อมูลจะกลับเป็น "รอยืนยัน" และต้องให้ผู้จัดการการเงินคนอื่นตรวจกับเอกสารจดทะเบียนก่อนใช้ออกใบกำกับภาษี',
         'บันทึก')) {
-      return;
-    }
+          return;
+        }
     if (!mounted) return;
     final c = context.read<FinanceController>();
     final input = LegalEntityInput(
@@ -142,8 +132,8 @@ class _LegalEntityFormState extends State<LegalEntityForm> {
   Future<void> _verify(LegalEntity e) async {
     if (!await _confirm('ยืนยันข้อมูลนิติบุคคล?', 'ยืนยันว่าตรวจชื่อ เลขประจำตัวผู้เสียภาษี สาขา ที่อยู่ และการจด VAT กับหนังสือรับรองและ ภ.พ.20 แล้ว ระบบจะบันทึกชื่อคุณ',
         'ยืนยัน')) {
-      return;
-    }
+          return;
+        }
     if (!mounted) return;
     final c = context.read<FinanceController>();
     await _run(() => c.verifyLegalEntity(e.id), 'ยืนยันแล้ว', (err) {
@@ -155,67 +145,65 @@ class _LegalEntityFormState extends State<LegalEntityForm> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_loadError != null) {
-      return Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(_loadError!, key: const Key('leError')),
-          TextButton(onPressed: _load, child: const Text('ลองอีกครั้ง')),
-        ]),
-      );
-    }
+    if (_loading) return const LoadingState();
+    if (_loadError != null) return ErrorState(message: _loadError!, messageKey: const Key('leError'), onRetry: _load);
     final e = _entity;
     final scheme = Theme.of(context).colorScheme;
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Card(
-        child: ListTile(
-          leading: Icon(e == null ? Icons.info_outline : (e.verified ? Icons.verified : Icons.hourglass_top),
-              color: e?.verified == true ? scheme.primary : scheme.tertiary),
-          title: Text(
-            e == null ? 'ยังไม่ได้บันทึก' : (e.verified ? 'ยืนยันแล้ว' : 'รอยืนยันโดยผู้อื่น'),
-            key: const Key('leStatus'),
+    return ContentWidth.form(
+      child: ListView(padding: const EdgeInsets.all(SabaiSpace.page), children: [
+        Card(
+          child: ListTile(
+            leading: Icon(e == null ? Icons.info_outline : (e.verified ? Icons.verified : Icons.hourglass_top),
+                color: e?.verified == true ? scheme.primary : scheme.tertiary),
+            title: Text(
+              e == null ? 'ยังไม่ได้บันทึก' : (e.verified ? 'ยืนยันแล้ว' : 'รอยืนยันโดยผู้อื่น'),
+              key: const Key('leStatus'),
+            ),
+            subtitle: Text(e == null
+                ? 'ต้องบันทึกและให้ผู้อื่นยืนยันก่อนจึงจะออกใบกำกับภาษีค่าคอมมิชชันได้'
+                : 'เลขประจำตัวผู้เสียภาษีลงท้าย ${e.taxIdLast4 ?? '-'}'),
+            trailing: e != null && !e.verified
+                ? FilledButton(key: const Key('leVerify'), onPressed: _busy ? null : () => _verify(e), child: const Text('ยืนยัน'))
+                : null,
           ),
-          subtitle: Text(e == null
-              ? 'ต้องบันทึกและให้ผู้อื่นยืนยันก่อนจึงจะออกใบกำกับภาษีค่าคอมมิชชันได้'
-              : 'เลขประจำตัวผู้เสียภาษีลงท้าย ${e.taxIdLast4 ?? '-'}'),
-          trailing: e != null && !e.verified
-              ? FilledButton(key: const Key('leVerify'), onPressed: _busy ? null : () => _verify(e), child: const Text('ยืนยัน'))
-              : null,
         ),
-      ),
-      const SizedBox(height: 12),
-      TextField(key: const Key('leName'), controller: _name, decoration: const InputDecoration(labelText: 'ชื่อนิติบุคคล (ตามหนังสือรับรอง)')),
-      TextField(
-        key: const Key('leTaxId'),
-        controller: _taxId,
-        keyboardType: TextInputType.number,
-        decoration: InputDecoration(
-          labelText: 'เลขประจำตัวผู้เสียภาษี 13 หลัก',
-          helperText: e == null ? null : 'ระบบเก็บแบบเข้ารหัส กรอกเลขเต็มอีกครั้งทุกครั้งที่บันทึก',
-        ),
-      ),
-      TextField(
-        key: const Key('leBranch'),
-        controller: _branch,
-        keyboardType: TextInputType.number,
-        decoration: const InputDecoration(labelText: 'รหัสสาขา', helperText: '00000 = สำนักงานใหญ่'),
-      ),
-      TextField(key: const Key('leAddress'), controller: _address, maxLines: 3, decoration: const InputDecoration(labelText: 'ที่อยู่ตามที่จดทะเบียน')),
-      SwitchListTile(
-        key: const Key('leVat'),
-        contentPadding: EdgeInsets.zero,
-        title: const Text('จดทะเบียนภาษีมูลค่าเพิ่ม (VAT)'),
-        value: _vat,
-        onChanged: (v) => setState(() => _vat = v),
-      ),
-      if (_vat)
+        const SizedBox(height: 12),
+        TextField(key: const Key('leName'), controller: _name, decoration: const InputDecoration(labelText: 'ชื่อนิติบุคคล (ตามหนังสือรับรอง)')),
+        const SizedBox(height: 12),
         TextField(
-          key: const Key('leVatFrom'),
-          controller: _vatFrom,
-          decoration: const InputDecoration(labelText: 'วันที่เริ่มจด VAT (ปปปป-ดด-วว ค.ศ.)'),
+          key: const Key('leTaxId'),
+          controller: _taxId,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: 'เลขประจำตัวผู้เสียภาษี 13 หลัก',
+            helperText: e == null ? null : 'ระบบเก็บแบบเข้ารหัส กรอกเลขเต็มอีกครั้งทุกครั้งที่บันทึก',
+          ),
         ),
-      const SizedBox(height: 16),
-      FilledButton(key: const Key('leSave'), onPressed: _busy ? null : _save, child: const Text('บันทึก')),
-    ]);
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('leBranch'),
+          controller: _branch,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'รหัสสาขา', helperText: '00000 = สำนักงานใหญ่'),
+        ),
+        const SizedBox(height: 12),
+        TextField(key: const Key('leAddress'), controller: _address, maxLines: 3, decoration: const InputDecoration(labelText: 'ที่อยู่ตามที่จดทะเบียน')),
+        SwitchListTile(
+          key: const Key('leVat'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('จดทะเบียนภาษีมูลค่าเพิ่ม (VAT)'),
+          value: _vat,
+          onChanged: (v) => setState(() => _vat = v),
+        ),
+        if (_vat)
+          TextField(
+            key: const Key('leVatFrom'),
+            controller: _vatFrom,
+            decoration: const InputDecoration(labelText: 'วันที่เริ่มจด VAT (ปปปป-ดด-วว ค.ศ.)'),
+          ),
+        const SizedBox(height: 16),
+        FilledButton(key: const Key('leSave'), onPressed: _busy ? null : _save, child: const Text('บันทึก')),
+      ]),
+    );
   }
 }

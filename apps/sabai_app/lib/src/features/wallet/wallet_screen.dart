@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/util/format.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../state/app_state.dart';
 
 /// Read-only: the wallet holds refund credit only; it cannot be topped up, transferred or used to pay.
@@ -17,28 +18,21 @@ class WalletScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = context.watch<AppState>().wallet;
-    return ListView(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('เครดิตเงินคืน'),
-              Text(formatBaht(w.balance), style: Theme.of(context).textTheme.headlineMedium),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-        if (w.transactions.isEmpty)
-          const Padding(padding: EdgeInsets.all(16), child: Text('ยังไม่มีรายการ')),
-        for (final t in w.transactions)
-          ListTile(
-            title: Text(t.label),
-            subtitle: Text(t.date),
-            trailing: Text('${t.isCredit ? '+' : '-'}${formatBaht(t.amount)}'),
-          ),
-      ],
+    return ContentWidth(
+      child: ListView(padding: const EdgeInsets.all(SabaiSpace.page), children: [
+        RecordCard(title: 'เครดิตเงินคืน', children: [
+          Text(formatBaht(w.balance), style: Theme.of(context).textTheme.headlineMedium),
+        ]),
+        if (w.transactions.isEmpty) const EmptyState(icon: Icons.receipt_long_outlined, message: 'ยังไม่มีรายการ'),
+        MenuSection(title: 'รายการ', children: [
+          for (final t in w.transactions)
+            ListTile(
+              title: Text(t.label),
+              subtitle: Text(t.date),
+              trailing: Text('${t.isCredit ? '+' : '-'}${formatBaht(t.amount)}'),
+            ),
+        ]),
+      ]),
     );
   }
 }

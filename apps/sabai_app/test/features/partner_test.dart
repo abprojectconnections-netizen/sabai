@@ -62,10 +62,14 @@ void main() {
     }
     expect(find.byKey(const Key('pproduct-mock-sp-1')), findsOneWidget);
     expect(find.text('เริ่ม ฿1,490'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('ptab-bookings')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ptab-bookings')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pbooking-mock-pb-1')), findsOneWidget);
     expect(find.textContaining('ลูกค้า สมชาย'), findsOneWidget, reason: 'first name only');
+    await tester.ensureVisible(find.byKey(const Key('ptab-settlements')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ptab-settlements')));
     await tester.pumpAndSettle();
     expect(find.text('ยอดที่ร้านได้รับ ฿27,550'), findsOneWidget);
@@ -249,6 +253,8 @@ void main() {
 
   testWidgets('owner confirms one paid booking and declines another', (tester) async {
     await _openPartner(tester, 'partner@example.com');
+    await tester.ensureVisible(find.byKey(const Key('ptab-bookings')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ptab-bookings')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pbooking-mock-pb-1-confirm')), findsNothing, reason: 'already confirmed');
@@ -315,6 +321,8 @@ void main() {
   testWidgets('the bookings tab counts what waits for the partner and filters it', (tester) async {
     await _openPartner(tester, 'partner@example.com');
     expect(find.descendant(of: find.byKey(const Key('ptab-bookings')), matching: find.text('การจอง (3)')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('ptab-bookings')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ptab-bookings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('qf-pbookings-TO_CONFIRM')));

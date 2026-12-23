@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/util/dates.dart';
 import '../../core/util/external_links.dart';
 import '../../core/util/map_links.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/trip_models.dart';
 import '../../state/trips_controller.dart';
 
@@ -86,18 +87,15 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
   Future<void> _deleteTrip() async {
     final c = context.read<TripsController>();
     final navigator = Navigator.of(context);
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ลบทริปนี้?'),
-        content: const Text('กิจกรรมทั้งหมดในทริปจะถูกลบด้วย'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
-          FilledButton(key: const Key('confirmDeleteTrip'), onPressed: () => Navigator.pop(ctx, true), child: const Text('ลบ')),
-        ],
-      ),
+    final sure = await confirmDialog(
+      context,
+      title: 'ลบทริปนี้?',
+      message: 'กิจกรรมทั้งหมดในทริปจะถูกลบด้วย',
+      confirmLabel: 'ลบ',
+      confirmKey: const Key('confirmDeleteTrip'),
+      destructive: true,
     );
-    if (sure != true) return;
+    if (!sure) return;
     if (await c.delete(widget.tripId) && mounted) navigator.pop();
   }
 
@@ -113,57 +111,59 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const LoadingState()
           : trip == null
-              ? Center(child: Text(context.watch<TripsController>().error ?? 'ไม่พบทริป'))
-              : ListView(
-                  padding: const EdgeInsets.all(16),
+              ? ErrorState(message: context.watch<TripsController>().error ?? 'ไม่พบทริป', onRetry: _reload)
+              : ContentWidth(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(SabaiSpace.page, SabaiSpace.page, SabaiSpace.page, SabaiSpace.fabClearance),
                   children: [
                     Text(trip.name, style: Theme.of(context).textTheme.headlineSmall),
                     Text(formatRange(trip.startDate, trip.endDate).isEmpty
                         ? 'ยังไม่กำหนดวันเดินทาง'
                         : formatRange(trip.startDate, trip.endDate)),
-                    const SizedBox(height: 16),
-                    if (trip.days.isEmpty) const Text('ยังไม่มีกิจกรรม เพิ่มกิจกรรมแรกได้เลย'),
+                    if (trip.days.isEmpty) const EmptyState(icon: Icons.event_note_outlined, message: 'ยังไม่มีกิจกรรม เพิ่มกิจกรรมแรกได้เลย'),
                     for (final d in trip.days) ...[
-                      Row(children: [
-                        Expanded(child: Text('วันที่ ${d.dayNumber} · ${formatDate(d.date)}', style: Theme.of(context).textTheme.titleMedium)),
-                        if (d.activities.length >= 2)
-                          TextButton.icon(
-                            key: Key('route-day-${d.dayNumber}'),
-                            onPressed: () => _openRoute(d),
-                            icon: const Icon(Icons.alt_route),
-                            label: const Text('ดูเส้นทางทั้งวัน'),
+                      SectionTitle(
+                        'วันที่ ${d.dayNumber} · ${formatDate(d.date)}',
+                        trailing: d.activities.length < 2
+                            ? null
+                            : TextButton.icon(
+                              key: Key('route-day-${d.dayNumber}'),
+                              onPressed: () => _openRoute(d),
+                              icon: const Icon(Icons.alt_route),
+                              label: const Text('ดูเส้นทางทั้งวัน'),
+                            ),
+                      ),
+                      MenuSection(children: [
+                        for (final a in d.activities)
+                          ListTile(
+                            leading: const Icon(Icons.place_outlined),
+                            title: Text(a.title),
+                            subtitle: a.startTime.isEmpty ? null : Text(a.endTime.isEmpty ? a.startTime : '${a.startTime} – ${a.endTime}'),
+                            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                              IconButton(
+                                key: Key('map-${a.id}'),
+                                tooltip: 'เปิดใน Google Maps',
+                                icon: const Icon(Icons.map_outlined),
+                                onPressed: () => _open(mapsSearchUri(a.title)),
+                              ),
+                              IconButton(tooltip: 'ลบกิจกรรม', icon: const Icon(Icons.close), onPressed: () => _removeActivity(a)),
+                            ]),
                           ),
                       ]),
-                      for (final a in d.activities)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.place_outlined),
-                          title: Text(a.title),
-                          subtitle: a.startTime.isEmpty ? null : Text(a.endTime.isEmpty ? a.startTime : '${a.startTime} – ${a.endTime}'),
-                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                            IconButton(
-                              key: Key('map-${a.id}'),
-                              tooltip: 'เปิดใน Google Maps',
-                              icon: const Icon(Icons.map_outlined),
-                              onPressed: () => _open(mapsSearchUri(a.title)),
-                            ),
-                            IconButton(tooltip: 'ลบกิจกรรม', icon: const Icon(Icons.close), onPressed: () => _removeActivity(a)),
-                          ]),
-                        ),
-                      const SizedBox(height: 8),
                     ],
                   ],
                 ),
+              ),
       floatingActionButton: trip == null
           ? null
           : FloatingActionButton.extended(
-              key: const Key('addActivityButton'),
-              onPressed: _addActivity,
-              icon: const Icon(Icons.add),
-              label: const Text('เพิ่มกิจกรรม'),
-            ),
+            key: const Key('addActivityButton'),
+            onPressed: _addActivity,
+            icon: const Icon(Icons.add),
+            label: const Text('เพิ่มกิจกรรม'),
+          ),
     );
   }
 }
@@ -222,10 +222,10 @@ class _ActivityDialogState extends State<_ActivityDialog> {
               maxLength: 200,
               decoration: const InputDecoration(labelText: 'ชื่อกิจกรรม'),
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.event),
-              title: Text(formatDate(toIsoDate(_date))),
+            PickerField(
+              icon: Icons.event,
+              label: 'วันที่',
+              value: formatDate(toIsoDate(_date)),
               onTap: () async {
                 final p = await showDatePicker(
                   context: context,
@@ -236,25 +236,25 @@ class _ActivityDialogState extends State<_ActivityDialog> {
                 if (p != null) setState(() => _date = p);
               },
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.schedule),
-              title: Text(_start == null ? 'เวลาเริ่ม (ไม่บังคับ)' : _hhmm(_start!)),
+            PickerField(
+              icon: Icons.schedule,
+              label: 'เวลาเริ่ม (ไม่บังคับ)',
+              value: _start == null ? null : _hhmm(_start!),
               onTap: () async {
                 final p = await showTimePicker(context: context, initialTime: _start ?? const TimeOfDay(hour: 9, minute: 0));
                 if (p != null) setState(() => _start = p);
               },
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.schedule_outlined),
-              title: Text(_end == null ? 'เวลาสิ้นสุด (ไม่บังคับ)' : _hhmm(_end!)),
+            PickerField(
+              icon: Icons.schedule,
+              label: 'เวลาสิ้นสุด (ไม่บังคับ)',
+              value: _end == null ? null : _hhmm(_end!),
               onTap: () async {
                 final p = await showTimePicker(context: context, initialTime: _end ?? _start ?? const TimeOfDay(hour: 10, minute: 0));
                 if (p != null) setState(() => _end = p);
               },
             ),
-            if (_problem != null) Text(_problem!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            if (_problem != null) FormError(_problem!),
           ],
         ),
       ),

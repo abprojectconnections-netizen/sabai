@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/util/dates.dart';
 import '../../core/util/format.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/partner_models.dart';
 import '../../state/partner_controller.dart';
 import '../finance/open_tax_document.dart';
@@ -32,16 +33,15 @@ class _PartnerScreenState extends State<PartnerScreen> {
     final c = context.watch<PartnerController>();
     final m = c.selected;
     Widget? body;
-    if (c.loadingMemberships && !c.membershipsLoaded) body = const Center(child: CircularProgressIndicator());
+    if (c.loadingMemberships && !c.membershipsLoaded) body = const LoadingState();
     if (c.membershipsError != null) {
-      body = Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(c.membershipsError!, key: const Key('partnerError')),
-          TextButton(onPressed: c.loadMemberships, child: const Text('ลองใหม่')),
-        ]),
-      );
+      body = ErrorState(message: c.membershipsError!, messageKey: const Key('partnerError'), onRetry: c.loadMemberships);
     } else if (c.membershipsLoaded && m == null) {
-      body = const Center(child: Text('บัญชีนี้ยังไม่ได้ผูกกับร้านพาร์ตเนอร์ใด ติดต่อเจ้าของร้านหรือทีมงาน Sabai', key: Key('noPartner'), textAlign: TextAlign.center));
+      body = const EmptyState(
+        icon: Icons.storefront_outlined,
+        message: 'บัญชีนี้ยังไม่ได้ผูกกับร้านพาร์ตเนอร์ใด ติดต่อเจ้าของร้านหรือทีมงาน Sabai',
+        messageKey: Key('noPartner'),
+      );
     }
     if (body != null || m == null) {
       return Scaffold(appBar: AppBar(title: const Text('ร้านของฉัน')), body: body ?? const SizedBox.shrink());
@@ -67,25 +67,26 @@ class _PartnerScreenState extends State<PartnerScreen> {
                   Expanded(
                     child: c.memberships.length > 1
                         ? DropdownButton<String>(
-                            key: const Key('partnerPicker'),
-                            isExpanded: true,
-                            value: m.partnerId,
-                            items: [for (final x in c.memberships) DropdownMenuItem(value: x.partnerId, child: Text(x.legalName, overflow: TextOverflow.ellipsis))],
-                            onChanged: (v) {
-                              if (v != null) c.select(v);
-                            },
-                          )
-                        : Text(m.legalName, key: const Key('partnerName'), overflow: TextOverflow.ellipsis),
+                          key: const Key('partnerPicker'),
+                          isExpanded: true,
+                          value: m.partnerId,
+                          items: [for (final x in c.memberships) DropdownMenuItem(value: x.partnerId, child: Text(x.legalName, overflow: TextOverflow.ellipsis))],
+                          onChanged: (v) {
+                            if (v != null) c.select(v);
+                          },
+                        )
+                        : Text(m.legalName, key: const Key('partnerName'), overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
                   ),
-                  Chip(label: Text(m.roleTh, key: const Key('partnerRole'))),
+                  const SizedBox(width: 8),
+                  StatusChip(m.roleTh, labelKey: const Key('partnerRole')),
                 ]),
               ),
-              TabBar(tabs: [for (final t in tabs) Tab(key: Key('ptab-${t.$1}'), text: t.$2)]),
+              ModuleTabBar(keyPrefix: 'ptab', tabs: [for (final t in tabs) (t.$1, t.$2)]),
             ]),
           ),
         ),
         body: tabs.isEmpty
-            ? const Center(child: Text('บทบาทนี้ยังไม่มีข้อมูลให้ดู', key: Key('partnerNothing')))
+            ? const EmptyState(icon: Icons.storefront_outlined, message: 'บทบาทนี้ยังไม่มีข้อมูลให้ดู', messageKey: Key('partnerNothing'))
             : TabBarView(children: [for (final t in tabs) t.$3]),
       ),
     );
@@ -160,18 +161,13 @@ class _BookingsTabState extends State<_BookingsTab> {
   Future<void> _confirm(PartnerBooking b) async {
     final messenger = ScaffoldMessenger.of(context);
     final c = context.read<PartnerController>();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('ยืนยันการจอง ${b.code}?'),
-        content: Text('ลูกค้าจะได้รับแจ้งว่าร้านยืนยันแล้ว (${b.quantity} ที่ วันที่ ${b.serviceDate == null ? '-' : formatDate(b.serviceDate!)})'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('ยกเลิก')),
-          FilledButton(key: const Key('confirmBookingOk'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('ยืนยัน')),
-        ],
-      ),
+    final ok = await confirmDialog(
+      context,
+      title: 'ยืนยันการจอง ${b.code}?',
+      message: 'ลูกค้าจะได้รับแจ้งว่าร้านยืนยันแล้ว (${b.quantity} ที่ วันที่ ${b.serviceDate == null ? '-' : formatDate(b.serviceDate!)})',
+      confirmKey: const Key('confirmBookingOk'),
     );
-    if (ok != true) return;
+    if (!ok) return;
     final err = await c.actOnBooking(b);
     if (mounted) messenger.showSnackBar(SnackBar(content: Text(err ?? 'ยืนยันการจอง ${b.code} แล้ว')));
   }
@@ -179,7 +175,21 @@ class _BookingsTabState extends State<_BookingsTab> {
   Future<void> _decline(PartnerBooking b) async {
     final messenger = ScaffoldMessenger.of(context);
     final c = context.read<PartnerController>();
-    final reason = await showDialog<String>(context: context, builder: (_) => _DeclineDialog(booking: b));
+    // The Sabai team takes it from there; the partner never refunds itself.
+    final reason = await reasonDialog(
+      context,
+      title: 'ให้บริการ ${b.code} ไม่ได้',
+      message: 'ทีมงาน Sabai จะติดต่อลูกค้าและดำเนินการคืนเงินตามขั้นตอน ร้านไม่ต้องโอนเงินคืนเอง',
+      label: 'เหตุผล (จำเป็น)',
+      confirmLabel: 'ส่งให้ทีมงาน',
+      fieldKey: const Key('declineReason'),
+      errorKey: const Key('declineError'),
+      confirmKey: const Key('declineOk'),
+      minLength: 5,
+      maxLength: 1000,
+      tooShort: 'บอกเหตุผลอย่างน้อย 5 ตัวอักษร เพื่อให้ทีมงานแจ้งลูกค้าได้ถูกต้อง',
+      destructive: true,
+    );
     if (reason == null) return;
     final err = await c.actOnBooking(b, decline: reason);
     if (mounted) messenger.showSnackBar(SnackBar(content: Text(err ?? 'ส่งเรื่องให้ทีมงาน Sabai แล้ว ทีมงานจะติดต่อลูกค้าและดูแลการคืนเงิน')));
@@ -203,33 +213,27 @@ class _BookingsTabState extends State<_BookingsTab> {
       onFilter: (s) => c.loadBookings(status: s),
       onRefresh: () => c.loadBookings(),
       onMore: () => c.loadBookings(more: true),
-      itemBuilder: (context, b) => Card(
+      itemBuilder: (context, b) => RecordCard(
         key: Key('pbooking-${b.id}'),
-        child: Column(children: [
-          ListTile(
-            title: Text('${b.code} · ${b.title}'),
-            subtitle: Text('วันใช้บริการ ${b.serviceDate == null ? '-' : formatDate(b.serviceDate!)} · ${b.quantity} ที่ · ลูกค้า ${b.customerFirstName.isEmpty ? '-' : b.customerFirstName}'),
-            trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(_baht(b.totalAmount)),
-              Text(_bookingStatusTh[b.status] ?? b.status, key: Key('pbooking-${b.id}-status'), style: Theme.of(context).textTheme.bodySmall),
-            ]),
-          ),
+        title: '${b.code} · ${b.title}',
+        status: StatusChip(_bookingStatusTh[b.status] ?? b.status, tone: statusTone(b.status), labelKey: Key('pbooking-${b.id}-status')),
+        children: [
+          Text('วันใช้บริการ ${b.serviceDate == null ? '-' : formatDate(b.serviceDate!)} · ${b.quantity} ที่ · ลูกค้า ${b.customerFirstName.isEmpty ? '-' : b.customerFirstName}'),
+          Text(_baht(b.totalAmount), style: Theme.of(context).textTheme.titleSmall),
           if (b.declined)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Text('แจ้งว่าให้บริการไม่ได้แล้ว ทีมงาน Sabai กำลังดูแลลูกค้า', key: Key('pbooking-${b.id}-declined'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
+            Text('แจ้งว่าให้บริการไม่ได้แล้ว ทีมงาน Sabai กำลังดูแลลูกค้า', key: Key('pbooking-${b.id}-declined'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
           if (b.actionable)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              // Wrap, not Row: on narrow phones (and with long Thai labels) the buttons go on two lines instead of overflowing
-              child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 4, children: [
-                TextButton(key: Key('pbooking-${b.id}-decline'), onPressed: () => _decline(b), child: const Text('ให้บริการไม่ได้')),
-                FilledButton(key: Key('pbooking-${b.id}-confirm'), onPressed: () => _confirm(b), child: const Text('ยืนยันการจอง')),
-              ]),
-            ),
-        ]),
+            CardActions(children: [
+              FilledButton(key: Key('pbooking-${b.id}-confirm'), onPressed: () => _confirm(b), child: const Text('ยืนยันการจอง')),
+              OutlinedButton(
+                key: Key('pbooking-${b.id}-decline'),
+                style: SabaiButtons.dangerOutlined(context),
+                onPressed: () => _decline(b),
+                child: const Text('ให้บริการไม่ได้'),
+              ),
+            ]),
+        ],
       ),
     );
   }
@@ -262,30 +266,28 @@ class _SettlementsTabState extends State<_SettlementsTab> {
       onFilter: (_) {},
       onRefresh: () => c.loadSettlements(),
       onMore: () => c.loadSettlements(more: true),
-      itemBuilder: (context, s) => Card(
+      itemBuilder: (context, s) => RecordCard(
         key: Key('psettlement-${s.id}'),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text('รอบ ${s.periodFrom} – ${s.periodTo}', style: Theme.of(context).textTheme.titleMedium)),
-              Chip(label: Text(_settlementStatusTh[s.status] ?? s.status, key: Key('psettlement-${s.id}-status'))),
-            ]),
-            Text('ยอดขาย ${_baht(s.grossSales)} − ค่าคอมมิชชัน ${_baht(s.commissionTotal)} − ค่าธรรมเนียม ${_baht(s.feesTotal)} − คืนเงิน ${_baht(s.refundsTotal)}', style: small),
-            Text('ยอดที่ร้านได้รับ ${_baht(s.netAmount)}', key: Key('psettlement-${s.id}-net'), style: Theme.of(context).textTheme.titleSmall),
-            if (s.paidAt != null) Text('โอนเมื่อ ${formatDate(s.paidAt!)}', style: small),
-            if (s.commissionInvoiceNo != null)
-              Text('ใบกำกับภาษีค่าคอมมิชชันจาก Sabai: ${s.commissionInvoiceNo}', key: Key('psettlement-${s.id}-invoice'), style: small),
-            if (s.commissionInvoiceId != null)
-              TextButton.icon(
+        title: 'รอบ ${s.periodFrom} – ${s.periodTo}',
+        status: StatusChip(_settlementStatusTh[s.status] ?? s.status, tone: statusTone(s.status), labelKey: Key('psettlement-${s.id}-status')),
+        children: [
+          Text('ยอดขาย ${_baht(s.grossSales)} − ค่าคอมมิชชัน ${_baht(s.commissionTotal)} − ค่าธรรมเนียม ${_baht(s.feesTotal)} − คืนเงิน ${_baht(s.refundsTotal)}', style: small),
+          Text('ยอดที่ร้านได้รับ ${_baht(s.netAmount)}', key: Key('psettlement-${s.id}-net'), style: Theme.of(context).textTheme.titleSmall),
+          if (s.paidAt != null) Text('โอนเมื่อ ${formatDate(s.paidAt!)}', style: small),
+          if (s.commissionInvoiceNo != null)
+            Text('ใบกำกับภาษีค่าคอมมิชชันจาก Sabai: ${s.commissionInvoiceNo}', key: Key('psettlement-${s.id}-invoice'), style: small),
+          if (s.commissionInvoiceId != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
                 key: Key('psettlement-${s.id}-print'),
                 icon: const Icon(Icons.print_outlined, size: 18),
                 label: const Text('เปิดใบกำกับภาษี'),
                 onPressed: () => openTaxDocument(context, () => c.taxDocumentPrintLink(s.commissionInvoiceId!)),
               ),
-            if (s.onHoldReason != null) Text('พักไว้: ${s.onHoldReason}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ]),
-        ),
+            ),
+          if (s.onHoldReason != null) Text('พักไว้: ${s.onHoldReason}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ],
       ),
     );
   }
@@ -343,48 +345,48 @@ class _PartnerAvailabilityScreenState extends State<PartnerAvailabilityScreen> {
     final ready = mine && !(c.availabilityLoading && c.availability.isEmpty && c.availabilityItems.isEmpty) && c.availabilityError == null;
     Widget body;
     if (!mine || (c.availabilityLoading && c.availability.isEmpty && c.availabilityItems.isEmpty)) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const LoadingState();
     } else if (c.availabilityError != null) {
-      body = Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(c.availabilityError!, key: const Key('availabilityError')),
-          TextButton(onPressed: () => c.loadAvailability(widget.product.id), child: const Text('ลองใหม่')),
-        ]),
+      body = ErrorState(
+        message: c.availabilityError!,
+        messageKey: const Key('availabilityError'),
+        onRetry: () => c.loadAvailability(widget.product.id),
       );
     } else {
       const statusTh = {'ACTIVE': 'กำลังขาย', 'PAUSED': 'พักการขาย ลูกค้าจองใหม่ไม่ได้', 'RETIRED': 'ยกเลิกถาวร (ติดต่อทีมงาน)'};
       body = RefreshIndicator(
         onRefresh: () => c.loadAvailability(widget.product.id),
-        child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
-          for (final it in c.availabilityItems)
-            SwitchListTile(
-              key: Key('itemSwitch-${it.id}'),
-              title: Text('เปิดขาย ${it.sku}'),
-              subtitle: Text(statusTh[it.status] ?? it.status, key: Key('itemStatus-${it.id}')),
-              value: it.active,
-              onChanged: it.retired ? null : (v) => _toggle(it, v),
-            ),
-          if (c.availabilityItems.isNotEmpty) const Divider(),
+        child: ListView(padding: const EdgeInsets.fromLTRB(SabaiSpace.page, 0, SabaiSpace.page, SabaiSpace.fabClearance), children: [
+          MenuSection(title: 'สถานะการขาย', children: [
+            for (final it in c.availabilityItems)
+              SwitchListTile(
+                key: Key('itemSwitch-${it.id}'),
+                title: Text('เปิดขาย ${it.sku}'),
+                subtitle: Text(statusTh[it.status] ?? it.status, key: Key('itemStatus-${it.id}')),
+                value: it.active,
+                onChanged: it.retired ? null : (v) => _toggle(it, v),
+              ),
+          ]),
+          const SectionTitle('วันที่เปิดขาย'),
           if (c.availability.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('ยังไม่มีวันเปิดขายในช่วงนี้ กด "เพิ่มวันขาย"', key: Key('availabilityEmpty'), textAlign: TextAlign.center),
-            ),
+            const EmptyState(icon: Icons.event_busy_outlined, message: 'ยังไม่มีวันเปิดขายในช่วงนี้ กด "เพิ่มวันขาย"', messageKey: Key('availabilityEmpty')),
           for (final a in c.availability)
-            ListTile(
-              key: Key('avail-${a.id}'),
-              title: Text('${formatDate(a.serviceDate)} · ${a.sku}'),
-              subtitle: Text('เปิดขาย ${a.quantityTotal} · ขายแล้ว ${a.quantitySold} · เหลือ ${a.remaining}', key: Key('avail-${a.id}-qty')),
-              trailing: Text(_baht(a.basePrice), key: Key('avail-${a.id}-price')),
-              enabled: a.editable,
-              onTap: a.editable ? () => _edit(a) : null,
+            Card(
+              child: ListTile(
+                key: Key('avail-${a.id}'),
+                title: Text('${formatDate(a.serviceDate)} · ${a.sku}'),
+                subtitle: Text('เปิดขาย ${a.quantityTotal} · ขายแล้ว ${a.quantitySold} · เหลือ ${a.remaining}', key: Key('avail-${a.id}-qty')),
+                trailing: Text(_baht(a.basePrice), key: Key('avail-${a.id}-price')),
+                enabled: a.editable,
+                onTap: a.editable ? () => _edit(a) : null,
+              ),
             ),
         ]),
       );
     }
     return Scaffold(
       appBar: AppBar(title: Text(widget.product.title, overflow: TextOverflow.ellipsis)),
-      body: body,
+      body: ContentWidth(child: body),
       floatingActionButton: ready && c.availabilityItems.any((i) => !i.retired)
           ? FloatingActionButton.extended(
               key: const Key('openDaysButton'), onPressed: _openDays, icon: const Icon(Icons.add), label: const Text('เพิ่มวันขาย'))
@@ -478,24 +480,26 @@ class _OpenDaysDialogState extends State<_OpenDaysDialog> {
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (items.length > 1)
-            DropdownButton<String>(
+            DropdownButtonFormField<String>(
               key: const Key('openDaysItem'),
               isExpanded: true,
-              value: _itemId,
+              initialValue: _itemId,
+              decoration: const InputDecoration(labelText: 'รายการ'),
               items: [for (final i in items) DropdownMenuItem(value: i.id, child: Text(i.sku))],
               onChanged: (v) => setState(() => _itemId = v ?? _itemId),
             ),
+          if (items.length > 1) const SizedBox(height: 12),
           TextField(key: const Key('openDaysFrom'), controller: _from, decoration: const InputDecoration(labelText: 'ตั้งแต่วันที่ (ปปปป-ดด-วว)')),
+          const SizedBox(height: 12),
           TextField(key: const Key('openDaysTo'), controller: _to, decoration: const InputDecoration(labelText: 'ถึงวันที่ (ปปปป-ดด-วว)')),
+          const SizedBox(height: 12),
           TextField(key: const Key('openDaysQty'), controller: _qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'จำนวนที่เปิดขายต่อวัน')),
+          const SizedBox(height: 12),
           TextField(key: const Key('openDaysPrice'), controller: _price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'ราคาต่อหน่วย (บาท)')),
           const SizedBox(height: 8),
           Text('วันที่เปิดขายอยู่แล้วจะไม่ถูกเปลี่ยน แก้ทีละวันได้จากรายการ', style: Theme.of(context).textTheme.bodySmall),
           if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_error!, key: const Key('openDaysError'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
+            FormError(_error!, textKey: const Key('openDaysError')),
         ]),
       ),
       actions: [
@@ -571,69 +575,18 @@ class _AvailabilityDialogState extends State<_AvailabilityDialog> {
     final d = widget.day;
     return AlertDialog(
       title: Text('แก้ไขวันที่ ${formatDate(d.serviceDate)}'),
+      scrollable: true,
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         TextField(key: const Key('availQtyField'), controller: _qty, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'จำนวนที่เปิดขาย (ขายแล้ว ${d.quantitySold})')),
+        const SizedBox(height: 12),
         TextField(key: const Key('availPriceField'), controller: _price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'ราคาต่อหน่วย (บาท)')),
         const SizedBox(height: 8),
         Text('ราคาใหม่มีผลกับการจองใหม่เท่านั้น การจองที่ชำระแล้วไม่เปลี่ยน', style: Theme.of(context).textTheme.bodySmall),
-        if (_error != null) Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(_error!, key: const Key('availError'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        ),
+        if (_error != null) FormError(_error!, textKey: const Key('availError')),
       ]),
       actions: [
         TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(false), child: const Text('ยกเลิก')),
         FilledButton(key: const Key('availSave'), onPressed: _saving ? null : _submit, child: const Text('บันทึก')),
-      ],
-    );
-  }
-}
-
-/// Why the partner cannot serve a paid booking. The Sabai team takes it from there; the partner never refunds itself.
-class _DeclineDialog extends StatefulWidget {
-  const _DeclineDialog({required this.booking});
-
-  final PartnerBooking booking;
-
-  @override
-  State<_DeclineDialog> createState() => _DeclineDialogState();
-}
-
-class _DeclineDialogState extends State<_DeclineDialog> {
-  final _reason = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final r = _reason.text.trim();
-    if (r.length < 5 || r.length > 1000) {
-      setState(() => _error = 'บอกเหตุผลอย่างน้อย 5 ตัวอักษร เพื่อให้ทีมงานแจ้งลูกค้าได้ถูกต้อง');
-      return;
-    }
-    Navigator.of(context).pop(r);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('ให้บริการ ${widget.booking.code} ไม่ได้'),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextField(key: const Key('declineReason'), controller: _reason, maxLines: 3, maxLength: 1000, decoration: const InputDecoration(labelText: 'เหตุผล')),
-        Text('ทีมงาน Sabai จะติดต่อลูกค้าและดำเนินการคืนเงินตามขั้นตอน ร้านไม่ต้องโอนเงินคืนเอง', style: Theme.of(context).textTheme.bodySmall),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(_error!, key: const Key('declineError'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ),
-      ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('ยกเลิก')),
-        FilledButton(key: const Key('declineOk'), onPressed: _submit, child: const Text('ส่งให้ทีมงาน')),
       ],
     );
   }

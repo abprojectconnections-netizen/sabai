@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/util/dates.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/community_models.dart';
 import '../../state/moderation_controller.dart';
 
@@ -28,7 +29,19 @@ class _ModerationScreenState extends State<ModerationScreen> {
   Future<void> _act(ReportedPost p, String action) async {
     final c = context.read<ModerationController>();
     final remove = action == 'remove';
-    final note = await showDialog<String>(context: context, builder: (_) => _NoteDialog(remove: remove));
+    final note = await reasonDialog(
+      context,
+      title: remove ? 'ลบโพสต์นี้?' : 'ปัดตกรายงาน (คงโพสต์ไว้)?',
+      message: remove
+          ? 'โพสต์จะหายจากชุมชนของทุกคน การกระทำนี้ถูกบันทึกในประวัติตรวจสอบ'
+          : 'โพสต์ยังแสดงอยู่ และรายงานทั้งหมดของโพสต์นี้จะถูกปิด',
+      label: 'หมายเหตุ (ไม่บังคับ)',
+      confirmLabel: remove ? 'ลบโพสต์' : 'ปัดตก',
+      fieldKey: const Key('moderationNote'),
+      confirmKey: const Key('confirmModeration'),
+      maxLength: 200,
+      destructive: remove,
+    );
     if (note == null) return;
     final ok = await c.act(p.id, action, note: note);
     if (!mounted) return;
@@ -40,28 +53,23 @@ class _ModerationScreenState extends State<ModerationScreen> {
     final c = context.watch<ModerationController>();
     return Scaffold(
       appBar: AppBar(title: const Text('ตรวจสอบรายงานชุมชน')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
-          child: c.loading && c.queue.isEmpty
-              ? const Center(child: CircularProgressIndicator())
-              : RefreshIndicator(
-                  onRefresh: c.load,
-                  child: c.queue.isEmpty
-                      ? ListView(children: [
-                          Padding(
-                            padding: const EdgeInsets.all(32),
-                            child: Center(child: Text(c.error ?? 'ไม่มีรายงานที่รอตรวจสอบ', key: const Key('queueEmpty'))),
-                          ),
-                        ])
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: c.queue.length,
-                          itemBuilder: (context, i) => _ReportCard(post: c.queue[i], onAct: (a) => _act(c.queue[i], a)),
-                        ),
-                ),
-        ),
-      ),
+      body: c.loading && c.queue.isEmpty
+          ? const LoadingState()
+          : ContentWidth(
+            child: RefreshIndicator(
+              onRefresh: c.load,
+              child: ListView(
+                padding: const EdgeInsets.all(SabaiSpace.page),
+                children: [
+                  if (c.queue.isEmpty && c.error != null)
+                    ErrorState(message: c.error!, messageKey: const Key('queueEmpty'), onRetry: c.load)
+                  else if (c.queue.isEmpty)
+                    const EmptyState(icon: Icons.verified_user_outlined, message: 'ไม่มีรายงานที่รอตรวจสอบ', messageKey: Key('queueEmpty')),
+                  for (final p in c.queue) _ReportCard(post: p, onAct: (a) => _act(p, a)),
+                ],
+              ),
+            ),
+          ),
     );
   }
 }
@@ -78,7 +86,7 @@ class _ReportCard extends StatelessWidget {
       OutlinedButton(key: Key('dismiss-${post.id}'), onPressed: () => onAct('dismiss'), child: const Text('ปัดตก (คงโพสต์)')),
       FilledButton(
         key: Key('remove-${post.id}'),
-        style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+        style: SabaiButtons.danger(context),
         onPressed: () => onAct('remove'),
         child: const Text('ลบโพสต์'),
       ),
@@ -94,9 +102,9 @@ class _ReportCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text('${post.authorName.isEmpty ? 'สมาชิก' : post.authorName} · ${formatDate(post.date)}', style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 4, children: [
-              Chip(label: Text('รายงาน ${post.reportCount} ครั้ง')),
-              for (final r in post.reasons) Chip(label: Text(communityReportReasonTh(r))),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              StatusChip('รายงาน ${post.reportCount} ครั้ง', tone: StatusTone.danger),
+              for (final r in post.reasons) StatusChip(communityReportReasonTh(r)),
             ]),
           ]);
           if (wide) {
@@ -111,59 +119,10 @@ class _ReportCard extends StatelessWidget {
           }
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             info,
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: actions),
+            CardActions(children: actions),
           ]);
         }),
       ),
-    );
-  }
-}
-
-/// Owns its text controller so it is disposed together with the dialog (after the close animation), and returns the
-/// note on confirm or null on cancel.
-class _NoteDialog extends StatefulWidget {
-  const _NoteDialog({required this.remove});
-
-  final bool remove;
-
-  @override
-  State<_NoteDialog> createState() => _NoteDialogState();
-}
-
-class _NoteDialogState extends State<_NoteDialog> {
-  final _note = TextEditingController();
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.remove ? 'ลบโพสต์นี้?' : 'ปัดตกรายงาน (คงโพสต์ไว้)?'),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.remove
-            ? 'โพสต์จะหายจากชุมชนของทุกคน การกระทำนี้ถูกบันทึกในประวัติตรวจสอบ'
-            : 'โพสต์ยังแสดงอยู่ และรายงานทั้งหมดของโพสต์นี้จะถูกปิด'),
-        const SizedBox(height: 12),
-        TextField(
-          key: const Key('moderationNote'),
-          controller: _note,
-          maxLength: 200,
-          decoration: const InputDecoration(labelText: 'หมายเหตุ (ไม่บังคับ)', border: OutlineInputBorder()),
-        ),
-      ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
-        FilledButton(
-          key: const Key('confirmModeration'),
-          onPressed: () => Navigator.pop(context, _note.text),
-          child: Text(widget.remove ? 'ลบโพสต์' : 'ปัดตก'),
-        ),
-      ],
     );
   }
 }

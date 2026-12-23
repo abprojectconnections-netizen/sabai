@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/util/dates.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/community_models.dart';
 import '../../state/coupons_controller.dart';
 
@@ -43,44 +44,37 @@ class _CouponsScreenState extends State<CouponsScreen> {
     final c = context.watch<CouponsController>();
     return Scaffold(
       appBar: AppBar(title: const Text('คูปองของฉัน')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Card(
-            key: Key('couponNotice'),
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('ตอนนี้บันทึกคูปองไว้ดูได้อย่างเดียว ยังใช้ลดราคาในแอปไม่ได้'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: TextField(
-                key: const Key('couponCodeField'),
-                controller: _code,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(labelText: 'รหัสคูปอง', border: OutlineInputBorder()),
-                onChanged: (_) => setState(() => _saved = false),
+      body: ContentWidth(
+        child: ListView(
+          padding: const EdgeInsets.all(SabaiSpace.page),
+          children: [
+            const NoticeCard('ตอนนี้บันทึกคูปองไว้ดูได้อย่างเดียว ยังใช้ลดราคาในแอปไม่ได้', key: Key('couponNotice')),
+            const SizedBox(height: 12),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('couponCodeField'),
+                  controller: _code,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(labelText: 'รหัสคูปอง'),
+                  onChanged: (_) => setState(() => _saved = false),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(key: const Key('claimCouponButton'), onPressed: _claim, child: const Text('บันทึก')),
-          ]),
-          if (c.error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(c.error!, key: const Key('couponError'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
-          if (_saved) const Padding(padding: EdgeInsets.only(top: 8), child: Text('บันทึกคูปองแล้ว', key: Key('couponSaved'))),
-          const SizedBox(height: 16),
-          if (c.loading && c.coupons.isEmpty)
-            const Center(child: CircularProgressIndicator())
-          else if (c.coupons.isEmpty)
-            const Center(child: Text('ยังไม่มีคูปองที่บันทึกไว้'))
-          else
-            for (final k in c.coupons) _CouponTile(coupon: k),
-        ],
+              const SizedBox(width: 8),
+              FilledButton(key: const Key('claimCouponButton'), onPressed: _claim, child: const Text('บันทึก')),
+            ]),
+            if (c.error != null)
+              FormError(c.error!, textKey: const Key('couponError')),
+            if (_saved) const Padding(padding: EdgeInsets.only(top: 8), child: Text('บันทึกคูปองแล้ว', key: Key('couponSaved'))),
+            const SizedBox(height: 16),
+            if (c.loading && c.coupons.isEmpty)
+              const LoadingState()
+            else if (c.coupons.isEmpty)
+              const EmptyState(icon: Icons.local_offer_outlined, message: 'ยังไม่มีคูปองที่บันทึกไว้')
+            else
+              for (final k in c.coupons) _CouponTile(coupon: k),
+          ],
+        ),
       ),
     );
   }
@@ -100,13 +94,10 @@ class _CouponTile extends StatelessWidget {
     return Card(
       child: ListTile(
         key: Key('coupon-${coupon.code}'),
-        leading: const Icon(Icons.local_offer_outlined),
+        leading: const LeadingIcon(Icons.local_offer_outlined),
         title: Text(coupon.title.isEmpty ? coupon.code : '${coupon.title} (${coupon.code})'),
         subtitle: lines.isEmpty ? null : Text(lines.join(' · ')),
-        trailing: Chip(
-          label: Text(couponStateTh(coupon.state)),
-          backgroundColor: coupon.isActive ? null : Theme.of(context).colorScheme.surfaceContainerHighest,
-        ),
+        trailing: StatusChip(couponStateTh(coupon.state), tone: coupon.isActive ? StatusTone.success : statusTone(coupon.state)),
       ),
     );
   }

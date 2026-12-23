@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/util/format.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/models.dart';
 import '../../domain/flight_info.dart';
 import '../../state/app_state.dart';
@@ -29,44 +30,32 @@ class _FlightsScreenState extends State<FlightsScreen> {
     final flights = selectFlights(state.listings, from: _from, to: _to, sort: _sort);
     return Scaffold(
       appBar: AppBar(title: const Text('เที่ยวบิน')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Card(
-            key: Key('flightsSandboxNotice'),
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('ระบบทดสอบ (SANDBOX): เที่ยวบินเหล่านี้เป็นข้อมูลจำลอง ไม่ใช่ตั๋วจริง '
-                  'การชำระเงินเป็นการจำลอง ไม่มีการตัดเงินจริง'),
+      body: ContentWidth(
+        child: ListView(
+          padding: const EdgeInsets.all(SabaiSpace.page),
+          children: [
+            const NoticeCard('ระบบทดสอบ (SANDBOX): เที่ยวบินเหล่านี้เป็นข้อมูลจำลอง ไม่ใช่ตั๋วจริง '
+                    'การชำระเงินเป็นการจำลอง ไม่มีการตัดเงินจริง', key: Key('flightsSandboxNotice')),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: _airportMenu(const Key('flightFrom'), 'ต้นทาง', _from, airports, (v) => setState(() => _from = v))),
+              const SizedBox(width: 8),
+              Expanded(child: _airportMenu(const Key('flightTo'), 'ปลายทาง', _to, airports, (v) => setState(() => _to = v))),
+            ]),
+            const SizedBox(height: 8),
+            FilterChips(
+              keyPrefix: 'sort',
+              options: [(FlightSort.cheapest.name, 'ราคาถูกสุด'), (FlightSort.earliest.name, 'ออกเช้าสุด')],
+              selected: _sort.name,
+              onSelected: (v) => setState(() => _sort = FlightSort.values.byName(v)),
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(child: _airportMenu(const Key('flightFrom'), 'ต้นทาง', _from, airports, (v) => setState(() => _from = v))),
-            const SizedBox(width: 8),
-            Expanded(child: _airportMenu(const Key('flightTo'), 'ปลายทาง', _to, airports, (v) => setState(() => _to = v))),
-          ]),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
-            ChoiceChip(
-              key: const Key('sort-cheapest'),
-              label: const Text('ราคาถูกสุด'),
-              selected: _sort == FlightSort.cheapest,
-              onSelected: (_) => setState(() => _sort = FlightSort.cheapest),
-            ),
-            ChoiceChip(
-              key: const Key('sort-earliest'),
-              label: const Text('ออกเช้าสุด'),
-              selected: _sort == FlightSort.earliest,
-              onSelected: (_) => setState(() => _sort = FlightSort.earliest),
-            ),
-          ]),
-          const SizedBox(height: 12),
-          if (flights.isEmpty)
-            const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('ไม่พบเที่ยวบินตามเงื่อนไข', key: Key('noFlights'))))
-          else
-            for (final f in flights) _FlightCard(listing: f),
-        ],
+            const SizedBox(height: 12),
+            if (flights.isEmpty)
+              const EmptyState(icon: Icons.flight, message: 'ไม่พบเที่ยวบินตามเงื่อนไข', messageKey: Key('noFlights'))
+            else
+              for (final f in flights) _FlightCard(listing: f),
+          ],
+        ),
       ),
     );
   }
@@ -76,7 +65,7 @@ class _FlightsScreenState extends State<FlightsScreen> {
       key: key,
       initialValue: value,
       isExpanded: true,
-      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+      decoration: InputDecoration(labelText: label),
       items: [
         const DropdownMenuItem<String?>(value: null, child: Text('ทั้งหมด')),
         for (final a in airports) DropdownMenuItem<String?>(value: a, child: Text(a)),
@@ -97,11 +86,11 @@ class _FlightCard extends StatelessWidget {
     return Card(
       child: ListTile(
         key: Key('flight-${listing.id}'),
-        leading: const Icon(Icons.flight),
+        leading: const LeadingIcon(Icons.flight),
         title: Text(info == null ? listing.title : '${info.from} → ${info.to}${info.departs.isEmpty ? '' : '  ·  ${info.departs}'}'),
         subtitle: Text(info == null ? listing.location : '${listing.title}\nวันที่ ${listing.serviceDate}'),
         isThreeLine: info != null,
-        trailing: Text(listing.isAvailable ? formatBaht(listing.price) : 'เต็ม'),
+        trailing: listing.isAvailable ? Text(formatBaht(listing.price)) : const StatusChip('เต็ม'),
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ListingDetailScreen(listing: listing))),
       ),
     );

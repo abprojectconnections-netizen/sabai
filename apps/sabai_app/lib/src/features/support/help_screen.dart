@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/sabai_ui.dart';
 import '../../state/app_state.dart';
 import 'my_tickets_screen.dart';
 
@@ -45,30 +46,40 @@ class HelpScreen extends StatelessWidget {
     final signedIn = context.watch<AppState>().signedIn;
     return Scaffold(
       appBar: AppBar(title: const Text('ช่วยเหลือ')),
-      body: ListView(
-        children: [
-          if (signedIn)
-            ListTile(
-              key: const Key('myTicketsTile'),
-              leading: const Icon(Icons.support_agent_outlined),
-              title: const Text('คำขอความช่วยเหลือของฉัน'),
-              subtitle: const Text('แจ้งปัญหากับเจ้าหน้าที่ และติดตามคำตอบ'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyTicketsScreen())),
+      body: ContentWidth(
+        child: ListView(
+          padding: const EdgeInsets.all(SabaiSpace.page),
+          children: [
+            MenuSection(children: [
+              if (signedIn)
+                MenuTile(
+                  key: const Key('myTicketsTile'),
+                  icon: Icons.support_agent_outlined,
+                  title: 'คำขอความช่วยเหลือของฉัน',
+                  subtitle: 'แจ้งปัญหากับเจ้าหน้าที่ และติดตามคำตอบ',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyTicketsScreen())),
+                ),
+            ]),
+            MenuSection(title: 'คำถามที่พบบ่อย', children: [
+              for (var i = 0; i < faqs.length; i++)
+                ExpansionTile(
+                  key: Key('faq-$i'),
+                  title: Text(faqs[i].q),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Text(faqs[i].a)],
+                ),
+            ]),
+            const SizedBox(height: 8),
+            Text(
+              signedIn
+                  ? 'ไม่พบคำตอบที่ต้องการ? แจ้งปัญหาได้ที่ "คำขอความช่วยเหลือของฉัน" ด้านบน'
+                  : 'ไม่พบคำตอบที่ต้องการ? เข้าสู่ระบบเพื่อแจ้งปัญหากับเจ้าหน้าที่',
+              key: const Key('helpFooter'),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-          for (var i = 0; i < faqs.length; i++)
-            ExpansionTile(
-              key: Key('faq-$i'),
-              title: Text(faqs[i].q),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
-              children: [Text(faqs[i].a)],
-            ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(signedIn ? 'ไม่พบคำตอบที่ต้องการ? แจ้งปัญหาได้ที่ "คำขอความช่วยเหลือของฉัน" ด้านบน' : 'ไม่พบคำตอบที่ต้องการ? เข้าสู่ระบบเพื่อแจ้งปัญหากับเจ้าหน้าที่', key: const Key('helpFooter')),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

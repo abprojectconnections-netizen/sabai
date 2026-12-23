@@ -181,6 +181,8 @@ void main() {
     await signInAsStaff(tester, await repoWithCustomerTicket());
     await tester.tap(find.byKey(const Key('staffQueuesTile')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('tab-tickets')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tab-tickets')));
     await tester.pumpAndSettle();
 
