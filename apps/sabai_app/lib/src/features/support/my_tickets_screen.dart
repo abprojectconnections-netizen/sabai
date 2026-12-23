@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/support_models.dart';
 import '../../state/tickets_controller.dart';
 import 'new_ticket_screen.dart';
@@ -35,28 +36,22 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
     final c = context.watch<TicketsController>();
     Widget body;
     if (c.loading && c.tickets.isEmpty) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const LoadingState();
     } else if (c.error != null && c.tickets.isEmpty) {
-      body = Center(
-          child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(c.error!, key: const Key('ticketsError')),
-                const SizedBox(height: 12),
-                OutlinedButton(onPressed: c.load, child: const Text('ลองอีกครั้ง')),
-              ])));
+      body = ErrorState(message: c.error!, messageKey: const Key('ticketsError'), onRetry: c.load);
     } else if (c.tickets.isEmpty) {
-      body = const Center(child: Text('ยังไม่มีคำขอความช่วยเหลือ', key: Key('ticketsEmpty')));
+      body = const EmptyState(icon: Icons.support_agent_outlined, message: 'ยังไม่มีคำขอความช่วยเหลือ', messageKey: Key('ticketsEmpty'));
     } else {
       body = RefreshIndicator(
         onRefresh: c.load,
         child: ListView(
+          padding: const EdgeInsets.fromLTRB(SabaiSpace.page, 10, SabaiSpace.page, SabaiSpace.fabClearance),
           children: [
             for (final t in c.tickets) _TicketTile(ticket: t),
             if (c.hasMore)
               Padding(
                 padding: const EdgeInsets.all(12),
-                child: OutlinedButton(key: const Key('ticketsMore'), onPressed: c.loading ? null : c.loadMore, child: const Text('ดูเพิ่มเติม')),
+                child: OutlinedButton(key: const Key('ticketsMore'), onPressed: c.loading ? null : c.loadMore, child: const Text('โหลดเพิ่ม')),
               ),
           ],
         ),
@@ -70,7 +65,7 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
         icon: const Icon(Icons.add),
         label: const Text('แจ้งปัญหา'),
       ),
-      body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 800), child: body)),
+      body: ContentWidth(child: body),
     );
   }
 }
@@ -82,17 +77,18 @@ class _TicketTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      key: Key('ticket-${ticket.id}'),
-      title: Text(ticket.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text([
-        ticketCategoryLabelTh(ticket.category),
-        ticketStatusLabelTh(ticket.status),
-        ticketDate(ticket.createdAt),
-        if (ticket.replyCount > 0) 'ตอบแล้ว ${ticket.replyCount}',
-      ].where((s) => s.isNotEmpty).join(' · ')),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TicketDetailScreen(ticketId: ticket.id))),
+    return Card(
+      child: ListTile(
+        key: Key('ticket-${ticket.id}'),
+        title: Text(ticket.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text([
+          ticketCategoryLabelTh(ticket.category),
+          ticketDate(ticket.createdAt),
+          if (ticket.replyCount > 0) 'ตอบแล้ว ${ticket.replyCount}',
+        ].where((s) => s.isNotEmpty).join(' · ')),
+        trailing: StatusChip(ticketStatusLabelTh(ticket.status), tone: statusTone(ticket.status)),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TicketDetailScreen(ticketId: ticket.id))),
+      ),
     );
   }
 }

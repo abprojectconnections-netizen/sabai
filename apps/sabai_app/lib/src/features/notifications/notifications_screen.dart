@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/util/dates.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../state/notifications_controller.dart';
 
 /// Bell icon with the unread count; opens [NotificationsScreen]. Loads the list once per sign-in.
@@ -70,28 +71,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ],
       ),
       body: c.loading && c.items.isEmpty
-          ? const Center(child: CircularProgressIndicator())
+          ? const LoadingState()
           : c.items.isEmpty
-              ? Center(child: Text(c.error ?? 'ยังไม่มีการแจ้งเตือน'))
-              : RefreshIndicator(
+              ? (c.error != null
+                  ? ErrorState(message: c.error!, onRetry: c.load)
+                  : const EmptyState(icon: Icons.notifications_none, message: 'ยังไม่มีการแจ้งเตือน'))
+              : ContentWidth(
+                child: RefreshIndicator(
                   onRefresh: c.load,
-                  child: ListView.separated(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(SabaiSpace.page),
                     itemCount: c.items.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (context, i) {
                       final n = c.items[i];
-                      return ListTile(
-                        key: Key('notification-${n.id}'),
-                        leading: Icon(n.read ? Icons.notifications_none : Icons.notifications_active,
-                            color: n.read ? null : Theme.of(context).colorScheme.primary),
-                        title: Text(n.title, style: TextStyle(fontWeight: n.read ? FontWeight.normal : FontWeight.bold)),
-                        subtitle: Text([if (n.body.isNotEmpty) n.body, formatDate(n.date)].join('\n')),
-                        isThreeLine: n.body.isNotEmpty,
-                        onTap: () => c.markRead(n),
+                      return Card(
+                        color: n.read ? null : Theme.of(context).colorScheme.primaryContainer,
+                        child: ListTile(
+                          key: Key('notification-${n.id}'),
+                          leading: Icon(n.read ? Icons.notifications_none : Icons.notifications_active),
+                          title: Text(n.title, style: TextStyle(fontWeight: n.read ? FontWeight.w500 : FontWeight.w700)),
+                          subtitle: Text([if (n.body.isNotEmpty) n.body, formatDate(n.date)].join('\n')),
+                          isThreeLine: n.body.isNotEmpty,
+                          onTap: () => c.markRead(n),
+                        ),
                       );
                     },
                   ),
                 ),
+              ),
     );
   }
 }

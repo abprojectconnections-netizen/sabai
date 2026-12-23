@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/sabai_ui.dart';
 import '../../state/app_state.dart';
 import '../admin/admin_console_screen.dart';
 import '../auth/login_screen.dart';
@@ -17,10 +18,39 @@ import '../wallet/wallet_screen.dart';
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
-  void _open(BuildContext context, String title, Widget body) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => Scaffold(appBar: AppBar(title: Text(title)), body: body),
-    ));
+  /// The module menu, in one place. A module appears only when /me says this person may use it; the server checks every
+  /// call anyway. Sections without a visible entry are not shown.
+  static List<(String, List<_Module>)> _menu(AppState state) {
+    final signedIn = state.signedIn;
+    final account = state.account;
+    return [
+      ('บัญชีของฉัน', [
+        // Wallet is closed (owner decision 2026-12-07): refunds go back to the original payment method only.
+        if (signedIn && walletEnabled)
+          _Module('walletTile', Icons.account_balance_wallet_outlined, 'กระเป๋าเงิน', 'เครดิตเงินคืน',
+              () => Scaffold(appBar: AppBar(title: const Text('กระเป๋าเงิน')), body: const WalletScreen())),
+        if (signedIn) ...[
+          const _Module('couponsTile', Icons.local_offer_outlined, 'คูปองของฉัน', 'บันทึกรหัสและดูสถานะ', CouponsScreen.new),
+          const _Module('myReviewsTile', Icons.star_outline, 'รีวิวของฉัน', 'รีวิวที่เขียนจากการจอง', MyReviewsScreen.new),
+        ],
+      ]),
+      ('ร้านและงานเจ้าหน้าที่', [
+        if (signedIn && account.isPartnerUser)
+          const _Module('partnerTile', Icons.storefront_outlined, 'ร้านของฉัน', 'สินค้า การจอง รอบจ่ายของร้าน', PartnerScreen.new),
+        if (signedIn && account.hasStaffQueues)
+          const _Module('staffQueuesTile', Icons.assignment_outlined, 'คิวงานเจ้าหน้าที่', 'การจอง ข้อพิพาท ตั๋วช่วยเหลือ พาร์ตเนอร์', StaffQueuesScreen.new),
+        if (signedIn && account.canModerateCommunity)
+          const _Module('moderationTile', Icons.shield_outlined, 'ตรวจสอบรายงานชุมชน', 'โพสต์ที่สมาชิกรายงาน', ModerationScreen.new),
+        if (signedIn && account.hasFinance)
+          const _Module('financeTile', Icons.payments_outlined, 'การเงิน', 'คำขอคืนเงิน รอบจ่ายพาร์ตเนอร์', FinanceScreen.new),
+        if (signedIn && account.hasAdminConsole)
+          const _Module('adminConsoleTile', Icons.admin_panel_settings_outlined, 'คอนโซลผู้ดูแล', 'ผู้ใช้ ประวัติตรวจสอบ ภาพรวมระบบ', AdminConsoleScreen.new),
+      ]),
+      ('ทั่วไป', [
+        const _Module('helpTile', Icons.help_outline, 'ช่วยเหลือ', 'คำถามที่พบบ่อยและการแจ้งปัญหา', HelpScreen.new),
+        const _Module('settingsTile', Icons.settings_outlined, 'การตั้งค่า', 'ธีมและการเตือน', SettingsScreen.new),
+      ]),
+    ];
   }
 
   @override
@@ -28,127 +58,58 @@ class ProfileScreen extends StatelessWidget {
     final state = context.watch<AppState>();
     final s = state.session;
     final name = s == null ? '' : (s.displayName.isEmpty ? s.email : s.displayName);
-    return ListView(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(20),
-          child: s == null
-              ? Row(children: [
-                  const CircleAvatar(radius: 28, child: Icon(Icons.person_outline)),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
-                      ),
-                      child: const Text('เข้าสู่ระบบ / สมัครสมาชิก'),
-                    ),
-                  ),
-                ])
-              : Row(children: [
-                  CircleAvatar(radius: 28, child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase())),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(name, key: const Key('profileName'), style: Theme.of(context).textTheme.titleLarge),
-                      if (s.email.isNotEmpty) Text(s.email),
-                    ]),
-                  ),
-                ]),
-        ),
-        const Divider(height: 1),
-        // Wallet is closed (owner decision 2026-12-07): refunds go back to the original payment method only.
-        if (state.signedIn && walletEnabled)
-          ListTile(
-            leading: const Icon(Icons.account_balance_wallet_outlined),
-            title: const Text('กระเป๋าเงิน'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open(context, 'กระเป๋าเงิน', const WalletScreen()),
-          ),
-        if (state.signedIn)
-          ListTile(
-            key: const Key('myReviewsTile'),
-            leading: const Icon(Icons.star_outline),
-            title: const Text('รีวิวของฉัน'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyReviewsScreen())),
-          ),
-        if (state.signedIn && state.account.hasAdminConsole)
-          ListTile(
-            key: const Key('adminConsoleTile'),
-            leading: const Icon(Icons.admin_panel_settings_outlined),
-            title: const Text('คอนโซลผู้ดูแล'),
-            subtitle: const Text('ผู้ใช้ ประวัติตรวจสอบ ภาพรวมระบบ'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AdminConsoleScreen())),
-          ),
-        if (state.signedIn && state.account.hasStaffQueues)
-          ListTile(
-            key: const Key('staffQueuesTile'),
-            leading: const Icon(Icons.assignment_outlined),
-            title: const Text('คิวงานเจ้าหน้าที่'),
-            subtitle: const Text('การจอง ข้อพิพาท พาร์ตเนอร์'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StaffQueuesScreen())),
-          ),
-        if (state.signedIn && state.account.isPartnerUser)
-          ListTile(
-            key: const Key('partnerTile'),
-            leading: const Icon(Icons.storefront_outlined),
-            title: const Text('ร้านของฉัน'),
-            subtitle: const Text('สินค้า การจอง รอบจ่ายของร้าน'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PartnerScreen())),
-          ),
-        if (state.signedIn && state.account.hasFinance)
-          ListTile(
-            key: const Key('financeTile'),
-            leading: const Icon(Icons.payments_outlined),
-            title: const Text('การเงิน'),
-            subtitle: const Text('คำขอคืนเงิน รอบจ่ายพาร์ตเนอร์'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FinanceScreen())),
-          ),
-        if (state.signedIn && state.account.canModerateCommunity)
-          ListTile(
-            key: const Key('moderationTile'),
-            leading: const Icon(Icons.shield_outlined),
-            title: const Text('ตรวจสอบรายงานชุมชน (เจ้าหน้าที่)'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ModerationScreen())),
-          ),
-        if (state.signedIn)
-          ListTile(
-            key: const Key('couponsTile'),
-            leading: const Icon(Icons.local_offer_outlined),
-            title: const Text('คูปองของฉัน'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CouponsScreen())),
-          ),
-        ListTile(
-          key: const Key('helpTile'),
-          leading: const Icon(Icons.help_outline),
-          title: const Text('ช่วยเหลือ'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HelpScreen())),
-        ),
-        ListTile(
-          key: const Key('settingsTile'),
-          leading: const Icon(Icons.settings_outlined),
-          title: const Text('การตั้งค่า'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
-        ),
-        if (state.signedIn) ...[
-          const Divider(height: 1),
-          ListTile(
-            key: const Key('logoutTile'),
-            leading: Icon(Icons.logout, color: Theme.of(context).colorScheme.error),
-            title: Text('ออกจากระบบ', style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            onTap: state.logout,
-          ),
+    return ContentWidth(
+      child: ListView(
+        padding: const EdgeInsets.all(SabaiSpace.page),
+        children: [
+          Row(children: [
+            CircleAvatar(
+              radius: 28,
+              child: s == null ? const Icon(Icons.person_outline) : Text(name.isEmpty ? '?' : name.characters.first.toUpperCase()),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: s == null
+                  ? FilledButton(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LoginScreen())),
+                    child: const Text('เข้าสู่ระบบ / สมัครสมาชิก'),
+                  )
+                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(name, key: const Key('profileName'), style: Theme.of(context).textTheme.titleLarge),
+                    if (s.email.isNotEmpty) Text(s.email, style: Theme.of(context).textTheme.bodySmall),
+                  ]),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          for (final (title, modules) in _menu(state))
+            MenuSection(title: title, children: [
+              for (final m in modules)
+                MenuTile(
+                  key: Key(m.key),
+                  icon: m.icon,
+                  title: m.title,
+                  subtitle: m.subtitle,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => m.screen())),
+                ),
+            ]),
+          if (state.signedIn) ...[
+            const SizedBox(height: 8),
+            MenuSection(children: [
+              MenuTile(key: const Key('logoutTile'), icon: Icons.logout, title: 'ออกจากระบบ', danger: true, onTap: state.logout),
+            ]),
+          ],
         ],
-      ],
+      ),
     );
   }
+}
+
+class _Module {
+  const _Module(this.key, this.icon, this.title, this.subtitle, this.screen);
+
+  final String key;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget Function() screen;
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/errors/api_error.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/admin_models.dart';
 import '../../state/admin_controller.dart';
 import '../../state/app_state.dart';
@@ -28,19 +29,16 @@ class _OpsAlertsScreenState extends State<OpsAlertsScreen> {
   Future<void> _retry(Map<String, dynamic> item) async {
     final id = (item['refund_id'] ?? '').toString();
     final amount = (item['amount'] ?? '').toString();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('คืนเงินอีกครั้ง?'),
-        content: Text('ส่งคำขอคืนเงิน ฿$amount ไปยังผู้ให้บริการชำระเงินอีกครั้ง (รายการคืนเงิน $id)\n'
-            'ตรวจสอบสาเหตุที่ล้มเหลวครั้งก่อนแล้วก่อนยืนยัน ระบบจะบันทึกชื่อผู้ทำรายการ'),
-        actions: [
-          TextButton(key: const Key('retryCancel'), onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
-          FilledButton(key: const Key('retryConfirm'), onPressed: () => Navigator.pop(ctx, true), child: const Text('ยืนยันคืนเงิน')),
-        ],
-      ),
+    final ok = await confirmDialog(
+      context,
+      title: 'คืนเงินอีกครั้ง?',
+      message: 'ส่งคำขอคืนเงิน ฿$amount ไปยังผู้ให้บริการชำระเงินอีกครั้ง (รายการคืนเงิน $id)\n'
+          'ตรวจสอบสาเหตุที่ล้มเหลวครั้งก่อนแล้วก่อนยืนยัน ระบบจะบันทึกชื่อผู้ทำรายการ',
+      confirmLabel: 'ยืนยันคืนเงิน',
+      confirmKey: const Key('retryConfirm'),
+      cancelKey: const Key('retryCancel'),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       final status = await context.read<AdminController>().retryRefund(id);
@@ -59,37 +57,39 @@ class _OpsAlertsScreenState extends State<OpsAlertsScreen> {
     final sorted = ops == null
         ? const <OpsAlert>[]
         : ([...ops.alerts]..sort((a, b) {
-            if (a.isOpen != b.isOpen) return a.isOpen ? -1 : 1;
-            if (a.isHigh != b.isHigh) return a.isHigh ? -1 : 1;
-            return b.count.compareTo(a.count);
-          }));
+          if (a.isOpen != b.isOpen) return a.isOpen ? -1 : 1;
+          if (a.isHigh != b.isHigh) return a.isHigh ? -1 : 1;
+          return b.count.compareTo(a.count);
+        }));
     return Scaffold(
       appBar: AppBar(title: const Text('การแจ้งเตือนการปฏิบัติงาน')),
-      body: RefreshIndicator(
-        onRefresh: c.loadOpsAlerts,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (c.opsLoading && ops == null)
-              const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
-            else if (c.opsError != null && ops == null)
-              Text(c.opsError!, key: const Key('opsError'))
-            else if (ops != null) ...[
-              Text(
-                ops.open == 0 ? 'ไม่มีเรื่องที่ต้องดำเนินการ' : 'มี ${ops.open} เรื่องที่ต้องดำเนินการ',
-                key: const Key('opsSummary'),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              for (final a in sorted)
-                _AlertCard(
-                  alert: a,
-                  // only failed refunds can be retried, and only by people who may approve refunds
-                  onRetry: a.code == 'REFUND_FAILED_AWAITING_RETRY' && canRetry ? _retry : null,
-                  busyId: c.retryingRefundId,
+      body: ContentWidth(
+        child: RefreshIndicator(
+          onRefresh: c.loadOpsAlerts,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (c.opsLoading && ops == null)
+                const LoadingState()
+              else if (c.opsError != null && ops == null)
+                ErrorState(message: c.opsError!, messageKey: const Key('opsError'), onRetry: c.loadOpsAlerts)
+              else if (ops != null) ...[
+                Text(
+                  ops.open == 0 ? 'ไม่มีเรื่องที่ต้องดำเนินการ' : 'มี ${ops.open} เรื่องที่ต้องดำเนินการ',
+                  key: const Key('opsSummary'),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
+                const SizedBox(height: 8),
+                for (final a in sorted)
+                  _AlertCard(
+                    alert: a,
+                    // only failed refunds can be retried, and only by people who may approve refunds
+                    onRetry: a.code == 'REFUND_FAILED_AWAITING_RETRY' && canRetry ? _retry : null,
+                    busyId: c.retryingRefundId,
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

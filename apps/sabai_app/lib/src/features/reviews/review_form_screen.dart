@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/models.dart';
 import '../../state/reviews_controller.dart';
 
@@ -58,51 +59,49 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
     final b = widget.booking;
     return Scaffold(
       appBar: AppBar(title: const Text('เขียนรีวิว')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(b.title, style: Theme.of(context).textTheme.titleLarge),
-          Text(b.code),
-          const SizedBox(height: 16),
-          const Text('ให้คะแนน'),
-          Row(
-            children: [
-              for (var i = 1; i <= 5; i++)
-                IconButton(
-                  key: Key('star$i'),
-                  tooltip: '$i ดาว',
-                  onPressed: () => setState(() => _rating = i.toDouble()),
-                  icon: Icon(_rating >= i ? Icons.star : Icons.star_border, color: Colors.amber),
-                ),
-            ],
-          ),
-          TextField(
-            key: const Key('reviewBodyField'),
-            controller: _body,
-            maxLines: 4,
-            maxLength: 2000,
-            decoration: const InputDecoration(labelText: 'ความเห็น (ไม่บังคับ)'),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const Key('reviewTagsField'),
-            controller: _tags,
-            decoration: const InputDecoration(
-              labelText: 'แท็ก (คั่นด้วยจุลภาค)',
-              helperText: 'เช่น ธรรมชาติ, คาเฟ่ — สูงสุด 10 แท็ก แท็กละไม่เกิน 30 ตัวอักษร',
+      body: ContentWidth.form(
+        child: ListView(
+          padding: const EdgeInsets.all(SabaiSpace.page),
+          children: [
+            Text(b.title, style: Theme.of(context).textTheme.titleLarge),
+            Text(b.code, style: Theme.of(context).textTheme.bodySmall),
+            const SectionTitle('ให้คะแนน'),
+            Row(
+              children: [
+                for (var i = 1; i <= 5; i++)
+                  IconButton(
+                    key: Key('star$i'),
+                    tooltip: '$i ดาว',
+                    onPressed: () => setState(() => _rating = i.toDouble()),
+                    icon: Icon(_rating >= i ? Icons.star : Icons.star_border, color: SabaiStatusColors.of(context).star),
+                  ),
+              ],
             ),
-          ),
-          if (_problem != null) ...[
-            const SizedBox(height: 12),
-            Text(_problem!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            TextField(
+              key: const Key('reviewBodyField'),
+              controller: _body,
+              maxLines: 4,
+              maxLength: 2000,
+              decoration: const InputDecoration(labelText: 'ความเห็น (ไม่บังคับ)'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('reviewTagsField'),
+              controller: _tags,
+              decoration: const InputDecoration(
+                labelText: 'แท็ก (คั่นด้วยจุลภาค)',
+                helperText: 'เช่น ธรรมชาติ, คาเฟ่ — สูงสุด 10 แท็ก แท็กละไม่เกิน 30 ตัวอักษร',
+              ),
+            ),
+            if (_problem != null) FormError(_problem!),
+            const SizedBox(height: 16),
+            FilledButton(
+              key: const Key('submitReviewButton'),
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'กำลังบันทึก…' : 'ส่งรีวิว'),
+            ),
           ],
-          const SizedBox(height: 16),
-          FilledButton(
-            key: const Key('submitReviewButton'),
-            onPressed: _saving ? null : _save,
-            child: Text(_saving ? 'กำลังบันทึก…' : 'ส่งรีวิว'),
-          ),
-        ],
+        ),
       ),
     );
   }

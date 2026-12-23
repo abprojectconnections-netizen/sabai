@@ -10,12 +10,23 @@ lib/
   main.dart                      entry: config -> repository -> app (invalid config shows ConfigErrorApp)
   src/
     app.dart                     MaterialApp + Provider
-    core/    config/ errors/ theme/ util/
+    core/    config/ errors/ theme/ util/ widgets/ (shared design system)
     data/    models/ repositories/ (AppRepository, MockRepository, HttpRepository)
     state/   AppState (ChangeNotifier)
     features/ auth catalog booking wallet shell config
 test/        unit (config, format, models, http repository with MockClient) + widget flow
 ```
+
+## Design system and menus
+Colours, radii and type follow the design tokens of `apps/web-prototype`. Screens import `core/widgets/sabai_ui.dart` and use its
+widgets instead of styling their own:
+- **Pages**: `ContentWidth` (900 px lists, `.form` 600 px), `SectionTitle`, `BottomActions`, `ModuleTabBar`.
+- **Records**: `RecordCard` + `StatusChip` (colour from `statusTone()`) + `CardActions`. Main action filled, others outlined, destructive ones red.
+- **States**: `LoadingState`, `EmptyState`, `ErrorState` (with retry). **Dialogs**: `confirmDialog`, `reasonDialog`.
+- **Main menu**: one list, `_tabs` in `features/shell/home_shell.dart`; bottom bar on phones, side rail from 840 px.
+- **Module menu**: one list, `_menu()` in `features/profile/profile_screen.dart`, in three sections; an entry shows only with the matching permission.
+
+`test/core/design_system_test.dart` checks contrast and button size; `test/features/navigation_test.dart` opens every module per role at 320 px, light and dark.
 
 ## Run
 Platform folders are not committed. Generate them once:

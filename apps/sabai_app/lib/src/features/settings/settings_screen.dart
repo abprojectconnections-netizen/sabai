@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/sabai_ui.dart';
 import '../../state/settings_controller.dart';
 
 /// Device-only preferences. Password change and account deletion are NOT here: the backend has no such endpoints yet,
@@ -13,16 +14,15 @@ class SettingsScreen extends StatelessWidget {
     final s = context.watch<SettingsController>();
     return Scaffold(
       appBar: AppBar(title: const Text('การตั้งค่า')),
-      body: ListView(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: Text('ธีม'),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SegmentedButton<ThemeMode>(
+      body: ContentWidth.form(
+        child: ListView(
+          padding: const EdgeInsets.all(SabaiSpace.page),
+          children: [
+            const SectionTitle('ธีม'),
+            const SizedBox(height: 4),
+            SegmentedButton<ThemeMode>(
               key: const Key('themeSelector'),
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(value: ThemeMode.light, label: Text('สว่าง')),
                 ButtonSegment(value: ThemeMode.dark, label: Text('มืด')),
@@ -31,33 +31,33 @@ class SettingsScreen extends StatelessWidget {
               selected: {s.themeMode},
               onSelectionChanged: (v) => s.setThemeMode(v.first),
             ),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 24, 16, 0),
-            child: Text('การเตือนบนอุปกรณ์นี้'),
-          ),
-          SwitchListTile(
-            key: const Key('notifyTripSwitch'),
-            title: const Text('เตือนก่อนเดินทาง'),
-            subtitle: const Text('เก็บเฉพาะในเครื่องนี้'),
-            value: s.notifyTrip,
-            onChanged: s.setNotifyTrip,
-          ),
-          SwitchListTile(
-            key: const Key('notifyPromoSwitch'),
-            title: const Text('โปรโมชั่นและคูปอง'),
-            subtitle: const Text('เก็บเฉพาะในเครื่องนี้'),
-            value: s.notifyPromo,
-            onChanged: s.setNotifyPromo,
-          ),
-          const Divider(),
-          const ListTile(
-            leading: Icon(Icons.lock_outline),
-            title: Text('เปลี่ยนรหัสผ่าน / ลบบัญชี'),
-            subtitle: Text('ยังไม่เปิดให้ใช้ เพราะระบบหลังบ้านยังไม่รองรับ'),
-            enabled: false,
-          ),
-        ],
+            const SizedBox(height: 12),
+            MenuSection(title: 'การเตือนบนอุปกรณ์นี้', children: [
+              SwitchListTile(
+                key: const Key('notifyTripSwitch'),
+                title: const Text('เตือนก่อนเดินทาง'),
+                subtitle: const Text('เก็บเฉพาะในเครื่องนี้'),
+                value: s.notifyTrip,
+                onChanged: s.setNotifyTrip,
+              ),
+              SwitchListTile(
+                key: const Key('notifyPromoSwitch'),
+                title: const Text('โปรโมชั่นและคูปอง'),
+                subtitle: const Text('เก็บเฉพาะในเครื่องนี้'),
+                value: s.notifyPromo,
+                onChanged: s.setNotifyPromo,
+              ),
+            ]),
+            const MenuSection(title: 'บัญชี', children: [
+              ListTile(
+                leading: Icon(Icons.lock_outline),
+                title: Text('เปลี่ยนรหัสผ่าน / ลบบัญชี'),
+                subtitle: Text('ยังไม่เปิดให้ใช้ เพราะระบบหลังบ้านยังไม่รองรับ'),
+                enabled: false,
+              ),
+            ]),
+          ],
+        ),
       ),
     );
   }

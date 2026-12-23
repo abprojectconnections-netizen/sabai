@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/errors/api_error.dart';
 import '../../core/util/format.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/models.dart';
 
 /// Shows the provider's PromptPay QR and waits for the SERVER to report the booking as paid, by polling [check].
@@ -106,8 +107,13 @@ class _PromptPayWaitState extends State<PromptPayWait> {
         const Text('สแกน QR นี้ด้วยแอปธนาคารของคุณ'),
         const SizedBox(height: 12),
         Container(
-          color: Colors.white,
-          padding: const EdgeInsets.all(8),
+          // always white, also in dark mode: scanners need the contrast
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(SabaiRadius.card),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          padding: const EdgeInsets.all(16),
           child: QrImageView(
             key: const Key('promptpayQr'),
             data: widget.result.qrPayload,
@@ -126,7 +132,7 @@ class _PromptPayWaitState extends State<PromptPayWait> {
         Text('กำลังรอการยืนยันการชำระเงินจากธนาคาร...',
             style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600)),
         if (_checkError != null)
-          Text('ตรวจสอบสถานะไม่สำเร็จ ($_checkError) ระบบจะลองใหม่อัตโนมัติ', key: const Key('qrCheckError')),
+          FormError('ตรวจสอบสถานะไม่สำเร็จ ($_checkError) ระบบจะลองใหม่อัตโนมัติ', textKey: const Key('qrCheckError')),
         const SizedBox(height: 8),
         const Text('การจองจะยืนยันเมื่อได้รับการยืนยันจากผู้ให้บริการชำระเงินเท่านั้น', textAlign: TextAlign.center),
         const SizedBox(height: 12),

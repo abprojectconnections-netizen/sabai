@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/support_models.dart';
 import '../../state/tickets_controller.dart';
 
@@ -59,46 +60,41 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('แจ้งปัญหา')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              TextField(
-                key: const Key('ticketSubjectField'),
-                controller: _subject,
-                maxLength: 120,
-                decoration: const InputDecoration(labelText: 'หัวข้อ'),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                key: const Key('ticketCategoryField'),
-                initialValue: _category,
-                decoration: const InputDecoration(labelText: 'หมวดหมู่'),
-                items: [for (final e in supportCategoriesTh.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                onChanged: (v) => setState(() => _category = v ?? 'OTHER'),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const Key('ticketDescriptionField'),
-                controller: _description,
-                maxLength: 2000,
-                maxLines: 6,
-                decoration: const InputDecoration(labelText: 'รายละเอียด', alignLabelWithHint: true),
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(_error!, key: const Key('ticketFormError'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                ),
-              FilledButton(
-                key: const Key('submitTicket'),
-                onPressed: _sending ? null : _submit,
-                child: _sending ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('ส่งคำขอ'),
-              ),
-            ],
-          ),
+      body: ContentWidth.form(
+        child: ListView(
+          padding: const EdgeInsets.all(SabaiSpace.page),
+          children: [
+            TextField(
+              key: const Key('ticketSubjectField'),
+              controller: _subject,
+              maxLength: 120,
+              decoration: const InputDecoration(labelText: 'หัวข้อ'),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              key: const Key('ticketCategoryField'),
+              initialValue: _category,
+              decoration: const InputDecoration(labelText: 'หมวดหมู่'),
+              items: [for (final e in supportCategoriesTh.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+              onChanged: (v) => setState(() => _category = v ?? 'OTHER'),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const Key('ticketDescriptionField'),
+              controller: _description,
+              maxLength: 2000,
+              maxLines: 6,
+              decoration: const InputDecoration(labelText: 'รายละเอียด', alignLabelWithHint: true),
+            ),
+            if (_error != null)
+              FormError(_error!, textKey: const Key('ticketFormError')),
+            const SizedBox(height: 16),
+            FilledButton(
+              key: const Key('submitTicket'),
+              onPressed: _sending ? null : _submit,
+              child: Text(_sending ? 'กำลังส่ง…' : 'ส่งคำขอ'),
+            ),
+          ],
         ),
       ),
     );

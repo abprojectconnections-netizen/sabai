@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/errors/api_error.dart';
 import '../../core/util/dates.dart';
 import '../../core/util/format.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../data/models/finance_models.dart';
 import '../../state/app_state.dart';
 import '../../state/finance_controller.dart';
@@ -26,14 +27,14 @@ class FinanceScreen extends StatelessWidget {
       if (account.canManageLegalEntities) ('entity', 'นิติบุคคล Sabai', const LegalEntityForm()),
     ];
     if (tabs.isEmpty) {
-      return Scaffold(appBar: AppBar(title: const Text('การเงิน')), body: const Center(child: Text('บัญชีนี้ไม่มีงานการเงิน', key: Key('noFinance'))));
+      return Scaffold(appBar: AppBar(title: const Text('การเงิน')), body: const EmptyState(icon: Icons.payments_outlined, message: 'บัญชีนี้ไม่มีงานการเงิน', messageKey: Key('noFinance')));
     }
     return DefaultTabController(
       length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('การเงิน'),
-          bottom: TabBar(tabs: [for (final t in tabs) Tab(key: Key('ftab-${t.$1}'), text: t.$2)]),
+          bottom: ModuleTabBar(keyPrefix: 'ftab', tabs: [for (final t in tabs) (t.$1, t.$2)]),
         ),
         body: TabBarView(children: [for (final t in tabs) t.$3]),
       ),
@@ -58,87 +59,56 @@ const _settlementStatusTh = {
 /// Asks before any money action and reports the outcome; the list reloads from the server afterwards.
 Future<void> _confirmThen(
   BuildContext context, {
-  required String title,
-  required String detail,
-  required String confirmLabel,
-  required bool destructive,
-  required Future<String> Function(String reason) run,
-  bool askReason = false,
-}) async {
-  final reason = await showDialog<String>(
-    context: context,
-    builder: (_) => _ConfirmDialog(title: title, detail: detail, confirmLabel: confirmLabel, destructive: destructive, askReason: askReason),
-  );
-  if (reason == null || !context.mounted) return; // cancelled: nothing is sent
-  final messenger = ScaffoldMessenger.of(context);
-  try {
-    messenger.showSnackBar(SnackBar(content: Text(await run(reason))));
-  } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('ทำรายการไม่สำเร็จ: ${describeApiErrorTh(e)}')));
+    required String title,
+    required String detail,
+    required String confirmLabel,
+    required bool destructive,
+    required Future<String> Function(String reason) run,
+    bool askReason = false,
+  }) async {
+    final String? reason;
+    if (askReason) {
+      reason = await reasonDialog(
+        context,
+        title: title,
+        message: detail,
+        label: 'เหตุผล (บันทึกในประวัติตรวจสอบ)',
+        confirmLabel: confirmLabel,
+        fieldKey: const Key('financeReason'),
+        confirmKey: const Key('financeConfirm'),
+        cancelKey: const Key('financeCancel'),
+        maxLength: 200,
+        destructive: destructive,
+      );
+    } else {
+      final ok = await confirmDialog(
+        context,
+        title: title,
+        message: detail,
+        confirmLabel: confirmLabel,
+        confirmKey: const Key('financeConfirm'),
+        cancelKey: const Key('financeCancel'),
+        destructive: destructive,
+      );
+      reason = ok ? '' : null;
+    }
+    if (reason == null || !context.mounted) return; // cancelled: nothing is sent
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      messenger.showSnackBar(SnackBar(content: Text(await run(reason))));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('ทำรายการไม่สำเร็จ: ${describeApiErrorTh(e)}')));
+    }
   }
-}
-
-/// Pops with the (trimmed) reason on confirm, or null on cancel.
-class _ConfirmDialog extends StatefulWidget {
-  const _ConfirmDialog({required this.title, required this.detail, required this.confirmLabel, required this.destructive, required this.askReason});
-
-  final String title;
-  final String detail;
-  final String confirmLabel;
-  final bool destructive;
-  final bool askReason;
-
-  @override
-  State<_ConfirmDialog> createState() => _ConfirmDialogState();
-}
-
-class _ConfirmDialogState extends State<_ConfirmDialog> {
-  final _reason = TextEditingController();
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.detail),
-        if (widget.askReason)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: TextField(
-              key: const Key('financeReason'),
-              controller: _reason,
-              maxLength: 200,
-              decoration: const InputDecoration(labelText: 'เหตุผล (บันทึกในประวัติตรวจสอบ)'),
-            ),
-          ),
-      ]),
-      actions: [
-        TextButton(key: const Key('financeCancel'), onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
-        FilledButton(
-          key: const Key('financeConfirm'),
-          style: widget.destructive ? FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error) : null,
-          onPressed: () => Navigator.pop(context, _reason.text.trim()),
-          child: Text(widget.confirmLabel),
-        ),
-      ],
-    );
-  }
-}
 
 String _refundOutcomeTh(String status) => switch (status) {
-      'COMPLETED' => 'คืนเงินสำเร็จแล้ว',
-      'PROCESSING' => 'ส่งคำขอคืนเงินแล้ว รอผลจากผู้ให้บริการชำระเงิน',
-      'APPROVED' => 'อนุมัติแล้ว',
-      'REJECTED' => 'ปฏิเสธคำขอคืนเงินแล้ว',
-      'UNDER_REVIEW' => 'บันทึกการอนุมัติแล้ว ต้องมีผู้อนุมัติอีกคน',
-      _ => 'สถานะ: $status',
-    };
+  'COMPLETED' => 'คืนเงินสำเร็จแล้ว',
+  'PROCESSING' => 'ส่งคำขอคืนเงินแล้ว รอผลจากผู้ให้บริการชำระเงิน',
+  'APPROVED' => 'อนุมัติแล้ว',
+  'REJECTED' => 'ปฏิเสธคำขอคืนเงินแล้ว',
+  'UNDER_REVIEW' => 'บันทึกการอนุมัติแล้ว ต้องมีผู้อนุมัติอีกคน',
+  _ => 'สถานะ: $status',
+};
 
 class _RefundsTab extends StatefulWidget {
   const _RefundsTab();
@@ -185,7 +155,7 @@ class _RefundsTabState extends State<_RefundsTab> {
       onRefresh: () => c.loadRefunds(),
       onMore: () => c.loadRefunds(more: true),
       header: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        padding: const EdgeInsets.fromLTRB(SabaiSpace.page, 12, SabaiSpace.page, 0),
         child: Align(
           alignment: Alignment.centerLeft,
           child: Text(
@@ -197,35 +167,33 @@ class _RefundsTabState extends State<_RefundsTab> {
       ),
       itemBuilder: (context, r) {
         final busy = c.busyId != null;
-        return Card(
+        return RecordCard(
           key: Key('refund-${r.id}'),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text('${_baht(r.amount)} · ${r.bookingCode}', style: Theme.of(context).textTheme.titleMedium)),
-                if (r.riskFlag) const Padding(padding: EdgeInsets.only(right: 6), child: Icon(Icons.warning_amber_rounded, color: Colors.orange, semanticLabel: 'มีความเสี่ยง')),
-                Chip(label: Text(_refundStatusTh[r.status] ?? r.status, key: Key('refund-${r.id}-status'))),
+          title: '${_baht(r.amount)} · ${r.bookingCode}',
+          status: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (r.riskFlag)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Icon(Icons.warning_amber_rounded, color: SabaiStatusColors.of(context).warning.fg, semanticLabel: 'มีความเสี่ยง'),
+              ),
+            StatusChip(_refundStatusTh[r.status] ?? r.status, tone: statusTone(r.status), labelKey: Key('refund-${r.id}-status')),
+          ]),
+          children: [
+            Text('เหตุผล: ${r.reasonCode}${r.reasonText.isEmpty ? '' : ' — ${r.reasonText}'}'),
+            Text('ผู้ขอ: ${r.requestedByEmail.isEmpty ? 'ระบบ' : r.requestedByEmail} · ${formatDate(r.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
+            if (r.pspStatus == 'FAILED') Text('ผู้ให้บริการชำระเงินแจ้งว่าคืนเงินไม่สำเร็จ', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            if (r.actions.isNotEmpty)
+              CardActions(children: [
+                for (final a in r.actions)
+                  a == 'reject'
+                      ? OutlinedButton(key: Key('refund-${r.id}-reject'), style: SabaiButtons.dangerOutlined(context), onPressed: busy ? null : () => _act(r, a), child: const Text('ปฏิเสธ'))
+                      : FilledButton(
+                        key: Key('refund-${r.id}-$a'),
+                        onPressed: busy ? null : () => _act(r, a),
+                        child: Text(a == 'approve' ? 'อนุมัติ' : 'คืนเงินอีกครั้ง'),
+                      ),
               ]),
-              Text('เหตุผล: ${r.reasonCode}${r.reasonText.isEmpty ? '' : ' — ${r.reasonText}'}'),
-              Text('ผู้ขอ: ${r.requestedByEmail.isEmpty ? 'ระบบ' : r.requestedByEmail} · ${formatDate(r.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
-              if (r.pspStatus == 'FAILED') Text('ผู้ให้บริการชำระเงินแจ้งว่าคืนเงินไม่สำเร็จ', style: TextStyle(color: Theme.of(context).colorScheme.error)),
-              if (r.actions.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Wrap(spacing: 8, children: [
-                    for (final a in r.actions)
-                      a == 'reject'
-                          ? OutlinedButton(key: Key('refund-${r.id}-reject'), onPressed: busy ? null : () => _act(r, a), child: const Text('ปฏิเสธ'))
-                          : FilledButton(
-                              key: Key('refund-${r.id}-$a'),
-                              onPressed: busy ? null : () => _act(r, a),
-                              child: Text(a == 'approve' ? 'อนุมัติ' : 'คืนเงินอีกครั้ง'),
-                            ),
-                  ]),
-                ),
-            ]),
-          ),
+          ],
         );
       },
     );
@@ -255,11 +223,11 @@ class _SettlementsTabState extends State<_SettlementsTab> {
       'review' => ('ยืนยันว่าตรวจแล้ว?', 'รอบ ${s.periodFrom} – ${s.periodTo} ของ ${s.partnerName} ยอดสุทธิ $net ผู้อนุมัติต้องเป็นคนละคนกับคุณ', 'ตรวจแล้ว', 'บันทึกการตรวจแล้ว'),
       'approve' => ('อนุมัติรอบจ่าย?', 'อนุมัติยอดสุทธิ $net ให้ ${s.partnerName}', 'อนุมัติ', 'อนุมัติแล้ว'),
       'commission_invoice' => (
-          'ออกใบกำกับภาษีค่าคอมมิชชัน?',
-          'Sabai ออกใบกำกับภาษีค่าคอมมิชชัน ${_baht(s.commissionTotal)} (รวม VAT) ให้ ${s.partnerName} ออกแล้วแก้ไขหรือลบไม่ได้',
-          'ออกใบกำกับภาษี',
-          'ออกใบกำกับภาษีแล้ว'
-        ),
+        'ออกใบกำกับภาษีค่าคอมมิชชัน?',
+        'Sabai ออกใบกำกับภาษีค่าคอมมิชชัน ${_baht(s.commissionTotal)} (รวม VAT) ให้ ${s.partnerName} ออกแล้วแก้ไขหรือลบไม่ได้',
+        'ออกใบกำกับภาษี',
+        'ออกใบกำกับภาษีแล้ว'
+      ),
       _ => ('โอนเงินให้พาร์ตเนอร์?', 'โอน $net เข้าบัญชีที่ยืนยันแล้วของ ${s.partnerName}', 'โอนเงิน', 'ส่งคำสั่งโอนแล้ว'),
     };
     return _confirmThen(context,
@@ -287,65 +255,57 @@ class _SettlementsTabState extends State<_SettlementsTab> {
         final busy = c.busyId != null;
         final small = Theme.of(context).textTheme.bodySmall;
         final canManageEntities = context.read<AppState>().account.canManageLegalEntities;
-        return Card(
+        return RecordCard(
           key: Key('settlement-${s.id}'),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(s.partnerName, style: Theme.of(context).textTheme.titleMedium)),
-                Chip(label: Text(_settlementStatusTh[s.status] ?? s.status, key: Key('settlement-${s.id}-status'))),
+          title: s.partnerName,
+          status: StatusChip(_settlementStatusTh[s.status] ?? s.status, tone: statusTone(s.status), labelKey: Key('settlement-${s.id}-status')),
+          children: [
+            Text('รอบ ${s.periodFrom} – ${s.periodTo}', style: small),
+            Text('ยอดขาย ${_baht(s.grossSales)} − ค่าคอมมิชชัน ${_baht(s.commissionTotal)} − ค่าธรรมเนียม ${_baht(s.feesTotal)} − คืนเงิน ${_baht(s.refundsTotal)}', style: small),
+            Text('ยอดสุทธิ ${_baht(s.netAmount)}', key: Key('settlement-${s.id}-net'), style: Theme.of(context).textTheme.titleSmall),
+            if (s.onHoldReason != null) Text('พักไว้: ${s.onHoldReason}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            if (s.commissionInvoiceNo != null)
+              Text('ใบกำกับภาษีค่าคอมมิชชัน ${s.commissionInvoiceNo}', key: Key('settlement-${s.id}-invoice'), style: small),
+            if (s.commissionInvoiceId != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: Key('settlement-${s.id}-print'),
+                  icon: const Icon(Icons.print_outlined, size: 18),
+                  label: const Text('เปิดใบกำกับภาษี'),
+                  onPressed: () => openTaxDocument(context, () => c.taxDocumentPrintLink(s.commissionInvoiceId!)),
+                ),
+              ),
+            if (canManageEntities)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: Key('settlement-${s.id}-entity'),
+                  icon: const Icon(Icons.business_outlined, size: 18),
+                  label: const Text('ข้อมูลนิติบุคคลของร้าน'),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: Text('นิติบุคคล: ${s.partnerName}')),
+                      body: LegalEntityForm(partnerId: s.partnerId),
+                    ),
+                  )),
+                ),
+              ),
+            if (s.actions.isNotEmpty)
+              CardActions(children: [
+                for (final a in s.actions)
+                  FilledButton(
+                    key: Key('settlement-${s.id}-$a'),
+                    onPressed: busy ? null : () => _act(s, a),
+                    child: Text(switch (a) {
+                      'review' => 'ตรวจแล้ว',
+                      'approve' => 'อนุมัติ',
+                      'commission_invoice' => 'ออกใบกำกับภาษี',
+                      _ => 'โอนเงิน'
+                    }),
+                  ),
               ]),
-              Text('รอบ ${s.periodFrom} – ${s.periodTo}', style: small),
-              Text('ยอดขาย ${_baht(s.grossSales)} − ค่าคอมมิชชัน ${_baht(s.commissionTotal)} − ค่าธรรมเนียม ${_baht(s.feesTotal)} − คืนเงิน ${_baht(s.refundsTotal)}', style: small),
-              Text('ยอดสุทธิ ${_baht(s.netAmount)}', key: Key('settlement-${s.id}-net'), style: Theme.of(context).textTheme.titleSmall),
-              if (s.onHoldReason != null) Text('พักไว้: ${s.onHoldReason}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
-              if (s.commissionInvoiceNo != null)
-                Text('ใบกำกับภาษีค่าคอมมิชชัน ${s.commissionInvoiceNo}', key: Key('settlement-${s.id}-invoice'), style: small),
-              if (s.commissionInvoiceId != null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: Key('settlement-${s.id}-print'),
-                    icon: const Icon(Icons.print_outlined, size: 18),
-                    label: const Text('เปิดใบกำกับภาษี'),
-                    onPressed: () => openTaxDocument(context, () => c.taxDocumentPrintLink(s.commissionInvoiceId!)),
-                  ),
-                ),
-              if (canManageEntities)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: Key('settlement-${s.id}-entity'),
-                    icon: const Icon(Icons.business_outlined, size: 18),
-                    label: const Text('ข้อมูลนิติบุคคลของร้าน'),
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => Scaffold(
-                        appBar: AppBar(title: Text('นิติบุคคล: ${s.partnerName}')),
-                        body: LegalEntityForm(partnerId: s.partnerId),
-                      ),
-                    )),
-                  ),
-                ),
-              if (s.actions.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Wrap(spacing: 8, children: [
-                    for (final a in s.actions)
-                      FilledButton(
-                        key: Key('settlement-${s.id}-$a'),
-                        onPressed: busy ? null : () => _act(s, a),
-                        child: Text(switch (a) {
-                          'review' => 'ตรวจแล้ว',
-                          'approve' => 'อนุมัติ',
-                          'commission_invoice' => 'ออกใบกำกับภาษี',
-                          _ => 'โอนเงิน'
-                        }),
-                      ),
-                  ]),
-                ),
-            ]),
-          ),
+          ],
         );
       },
     );

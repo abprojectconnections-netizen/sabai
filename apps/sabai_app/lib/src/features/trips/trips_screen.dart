@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/util/dates.dart';
+import '../../core/widgets/sabai_ui.dart';
+import '../../data/models/trip_models.dart';
 import '../../state/app_state.dart';
 import '../../state/trips_controller.dart';
 import '../auth/login_screen.dart';
@@ -30,46 +32,33 @@ class _TripsScreenState extends State<TripsScreen> {
   Widget build(BuildContext context) {
     if (!context.watch<AppState>().signedIn) return const SignInPrompt();
     final c = context.watch<TripsController>();
-    final Widget body;
-    if (c.loading && c.trips.isEmpty) {
-      body = const Center(child: CircularProgressIndicator());
-    } else if (c.trips.isEmpty) {
-      body = ListView(children: [
-        const SizedBox(height: 120),
-        Center(child: Text(c.error ?? 'คุณยังไม่มีทริป เริ่มสร้างทริปแรกได้เลย')),
-      ]);
-    } else {
-      body = ListView.separated(
-        itemCount: c.trips.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
-        itemBuilder: (context, i) {
-          final t = c.trips[i];
-          final range = formatRange(t.startDate, t.endDate);
-          return ListTile(
-            leading: const Icon(Icons.luggage_outlined),
-            title: Text(t.name),
-            subtitle: Text(range.isEmpty ? 'ยังไม่กำหนดวันเดินทาง' : range),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => TripDetailScreen(tripId: t.id)),
-            ),
-          );
-        },
-      );
-    }
     return Scaffold(
-      body: Column(children: [
-        ListTile(
-          key: const Key('plannerTile'),
-          leading: const Icon(Icons.auto_awesome_outlined),
-          title: const Text('สร้างแผนจากแม่แบบ'),
-          subtitle: const Text('แผนตัวอย่าง ไม่ใช่ AI'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlannerScreen())),
+      body: ContentWidth(
+        child: RefreshIndicator(
+          onRefresh: c.load,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(SabaiSpace.page, 10, SabaiSpace.page, SabaiSpace.fabClearance),
+            children: [
+              MenuSection(children: [
+                MenuTile(
+                  key: const Key('plannerTile'),
+                  icon: Icons.auto_awesome_outlined,
+                  title: 'สร้างแผนจากแม่แบบ',
+                  subtitle: 'แผนตัวอย่าง ไม่ใช่ AI',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlannerScreen())),
+                ),
+              ]),
+              if (c.loading && c.trips.isEmpty)
+                const LoadingState()
+              else if (c.trips.isEmpty && c.error != null)
+                ErrorState(message: c.error!, onRetry: c.load)
+              else if (c.trips.isEmpty)
+                const EmptyState(icon: Icons.luggage_outlined, message: 'คุณยังไม่มีทริป เริ่มสร้างทริปแรกได้เลย'),
+              for (final t in c.trips) _TripCard(trip: t),
+            ],
+          ),
         ),
-        const Divider(height: 1),
-        Expanded(child: RefreshIndicator(onRefresh: c.load, child: body)),
-      ]),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('newTripButton'),
         onPressed: () => Navigator.of(context).push(
@@ -77,6 +66,25 @@ class _TripsScreenState extends State<TripsScreen> {
         ),
         icon: const Icon(Icons.add),
         label: const Text('สร้างทริป'),
+      ),
+    );
+  }
+}
+
+class _TripCard extends StatelessWidget {
+  const _TripCard({required this.trip});
+
+  final Trip trip;
+
+  @override
+  Widget build(BuildContext context) {
+    final range = formatRange(trip.startDate, trip.endDate);
+    return Card(
+      child: MenuTile(
+        icon: Icons.luggage_outlined,
+        title: trip.name,
+        subtitle: range.isEmpty ? 'ยังไม่กำหนดวันเดินทาง' : range,
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TripDetailScreen(tripId: trip.id))),
       ),
     );
   }

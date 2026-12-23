@@ -94,6 +94,8 @@ void main() {
   testWidgets('settlements: the reviewer of a batch is never offered approval of it', (tester) async {
     await _signIn(tester, 'finance@example.com');
     await _openFinance(tester);
+    await tester.ensureVisible(find.byKey(const Key('ftab-settlements')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ftab-settlements')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settlement-mock-batch-2-approve')), findsOneWidget, reason: 'reviewed by someone else');
@@ -110,6 +112,8 @@ void main() {
   testWidgets('settlements: a paid batch gets one commission tax invoice', (tester) async {
     await _signIn(tester, 'finance@example.com');
     await _openFinance(tester);
+    await tester.ensureVisible(find.byKey(const Key('ftab-settlements')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ftab-settlements')));
     await tester.pumpAndSettle();
     final issue = find.byKey(const Key('settlement-mock-batch-3-commission_invoice'));
@@ -149,6 +153,8 @@ void main() {
   testWidgets('legal entity: recorded by one person, never verified by the same person', (tester) async {
     await _signIn(tester, 'finance@example.com');
     await _openFinance(tester);
+    await tester.ensureVisible(find.byKey(const Key('ftab-entity')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ftab-entity')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('leStatus'))).data, 'ยังไม่ได้บันทึก');
@@ -183,6 +189,8 @@ void main() {
   testWidgets('settlements: a partner\'s legal entity opens from its batch', (tester) async {
     await _signIn(tester, 'finance@example.com');
     await _openFinance(tester);
+    await tester.ensureVisible(find.byKey(const Key('ftab-settlements')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ftab-settlements')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settlement-mock-batch-1-entity')));

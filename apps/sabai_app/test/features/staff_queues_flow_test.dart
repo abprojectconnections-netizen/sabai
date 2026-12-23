@@ -222,6 +222,8 @@ void main() {
     await tester.tap(find.byKey(const Key('confirmDispute')));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byKey(const Key('tab-disputes')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tab-disputes')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('ds-mock-qd-1')), findsOneWidget);
@@ -246,6 +248,8 @@ void main() {
     tall(tester);
     await pumpAndSignIn(tester, 'staff@example.com');
     await openQueues(tester);
+    await tester.ensureVisible(find.byKey(const Key('tab-partners')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tab-partners')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pt-mock-qp-1-to-APPROVED')), findsOneWidget);
@@ -268,6 +272,8 @@ void main() {
     tall(tester);
     await pumpAndSignIn(tester, 'staff@example.com');
     await openQueues(tester);
+    await tester.ensureVisible(find.byKey(const Key('tab-partners')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tab-partners')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('pt-mock-qp-2-risk'))).data, 'ความเสี่ยง: ปานกลาง');
@@ -308,6 +314,8 @@ void main() {
     tall(tester);
     await pumpAndSignIn(tester, 'staff@example.com');
     await openQueues(tester);
+    await tester.ensureVisible(find.byKey(const Key('tab-disputes')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tab-disputes')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('ds-mock-qd-1')), findsOneWidget);
@@ -350,6 +358,8 @@ void main() {
     tall(tester);
     await pumpAndSignIn(tester, 'staff@example.com');
     await openQueues(tester);
+    await tester.ensureVisible(find.byKey(const Key('tab-disputes')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tab-disputes')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('ds-mock-qd-1-refund')), findsNothing, reason: 'not a partner decline');

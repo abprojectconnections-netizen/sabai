@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/util/dates.dart';
+import '../../core/widgets/sabai_ui.dart';
 import '../../state/trips_controller.dart';
 
 class CreateTripScreen extends StatefulWidget {
@@ -64,44 +65,43 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     final error = context.watch<TripsController>().error;
     return Scaffold(
       appBar: AppBar(title: const Text('สร้างทริป')),
-      body: Form(
-        key: _form,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            TextFormField(
-              key: const Key('tripNameField'),
-              controller: _name,
-              maxLength: 200,
-              decoration: const InputDecoration(labelText: 'ชื่อทริป'),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'กรุณากรอกชื่อทริป' : null,
-            ),
-            const SizedBox(height: 8),
-            ListTile(
-              key: const Key('startDateTile'),
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.event),
-              title: Text(_start == null ? 'วันเริ่มเดินทาง (ไม่บังคับ)' : formatDate(toIsoDate(_start!))),
-              onTap: () => _pick(start: true),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.event_available),
-              title: Text(_end == null ? 'วันสิ้นสุด (ไม่บังคับ)' : formatDate(toIsoDate(_end!))),
-              onTap: () => _pick(start: false),
-            ),
-            const Text('ทริปยาวได้ไม่เกิน 60 วัน', style: TextStyle(fontSize: 12)),
-            if (error != null) ...[
-              const SizedBox(height: 12),
-              Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      body: ContentWidth.form(
+        child: Form(
+          key: _form,
+          child: ListView(
+            padding: const EdgeInsets.all(SabaiSpace.page),
+            children: [
+              TextFormField(
+                key: const Key('tripNameField'),
+                controller: _name,
+                maxLength: 200,
+                decoration: const InputDecoration(labelText: 'ชื่อทริป'),
+                validator: (v) => (v ?? '').trim().isEmpty ? 'กรุณากรอกชื่อทริป' : null,
+              ),
+              const SizedBox(height: 8),
+              PickerField(
+                key: const Key('startDateTile'),
+                icon: Icons.event,
+                label: 'วันเริ่มเดินทาง (ไม่บังคับ)',
+                value: _start == null ? null : formatDate(toIsoDate(_start!)),
+                onTap: () => _pick(start: true),
+              ),
+              PickerField(
+                icon: Icons.event_available,
+                label: 'วันสิ้นสุด (ไม่บังคับ)',
+                value: _end == null ? null : formatDate(toIsoDate(_end!)),
+                onTap: () => _pick(start: false),
+              ),
+              Text('ทริปยาวได้ไม่เกิน 60 วัน', style: Theme.of(context).textTheme.bodySmall),
+              if (error != null) FormError(error),
+              const SizedBox(height: 16),
+              FilledButton(
+                key: const Key('saveTripButton'),
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'กำลังบันทึก…' : 'บันทึกทริป'),
+              ),
             ],
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('saveTripButton'),
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'กำลังบันทึก…' : 'บันทึกทริป'),
-            ),
-          ],
+          ),
         ),
       ),
     );
