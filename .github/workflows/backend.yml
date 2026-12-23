@@ -109,4 +109,5 @@ jobs:
         working-directory: backend
         env:
           MYSQL_TEST_DSN: root:root@tcp(127.0.0.1:3306)/travel_ci?parseTime=true
-        run: go test -race -tags integration -count=1 ./internal/integration ./cmd/seed
+        # the suite takes about 10 minutes on CI runners, which is the go test default limit
+        run: go test -race -tags integration -count=1 -timeout 20m ./internal/integration ./cmd/seed
